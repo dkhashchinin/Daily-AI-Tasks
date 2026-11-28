@@ -365,7 +365,7 @@ HTML = r"""<!doctype html>
       <summary>Как устроен планировщик и как он дёргает MCP-инструменты?</summary>
       <p>Это фоновый процесс-планировщик. Запустить его можно двумя способами: кнопкой
       «Запустить» в панели «Планировщик» (фоновый поток веб-приложения, тот же код) или
-      в терминале — <code>python scheduler.py</code>. Перед запуском задаются параметры —
+      в терминале — <code>python -m app.scheduler</code>. Перед запуском задаются параметры —
       что собирать (валюты ЦБ через запятую, до 8 — <code>SCHED_CURRENCIES</code>), период сбора
       (<code>SCHED_INTERVAL_SEC</code>), период отчёта (<code>SCHED_REPORT_INTERVAL_SEC</code>) и
       глубина отчёта в часах (<code>SCHED_REPORT_HOURS</code>, 0 — вся накопленная история).
@@ -398,13 +398,10 @@ HTML = r"""<!doctype html>
       Любой guard останавливает цепочку — следующий инструмент не вызывается, а в трейсе
       видно, на каком шаге и почему. Прогон — кнопкой <b>«Пайплайн»</b> в шапке этой панели:
       живой запуск, а рядом кнопки «сломать шаг 1/2/3» (пустой результат, ошибка обработки,
-      ошибка сохранения) — ответы инструментов подменяются мостом-подставой и видно, что
-      после сбоя следующие инструменты не вызываются. Реальный сбой шага 3 — в разделе
+      ошибка сохранения). Реальный сбой шага 3 — в разделе
       <b>«Настройки»</b> той же панели: флаг «только чтение» на <code>data/rates.db</code>,
       и <code>save_report</code> честно падает с attempt to write a readonly database.
-      В терминале то же:
-      <code>python pipeline.py</code> (валюты — <code>--currencies USD,EUR</code>);
-      набор сценариев сбоя — <code>python verify_pipeline.py</code>. Контракт для LLM-агента
+      Контракт для LLM-агента
       зашит в docstring'ах инструментов (агент видит их как описания): при
       <code>{"error"}</code> или пустых данных — остановиться и сообщить причину,
       не выдумывать данные и не вызывать следующий инструмент.</p>
@@ -416,9 +413,9 @@ HTML = r"""<!doctype html>
       только из строк, которые вернул <code>read_snapshots</code> за период: в нём видно
       количество снимков, первую и последнюю точку, min/max/avg по каждой валюте — то есть
       агрегат по всем запускам, а не только по последнему. Быстрая проверка:
-      <code>python scheduler.py --interval 3 --report-interval 7 --max-loops 5</code> — пять запусков
+      <code>python -m app.scheduler --interval 3 --report-interval 7 --max-loops 5</code> — пять запусков
       подряд без участия человека, промежуточный отчёт по уже накопленным снимкам и финальный отчёт;
-      <code>python scheduler.py --report --hours 0</code> — отчёт по всей накопленной истории
+      <code>python -m app.scheduler --report --hours 0</code> — отчёт по всей накопленной истории
       (то же самое — кнопкой «Собрать отчёт» в этой панели: планировщик может быть даже
       остановлен, отчёт строится из уже накопленных снимков с выбранной глубиной).
       Панель «Планировщик» показывает те же данные из браузера.</p>
@@ -746,7 +743,7 @@ function renderSched(data){
   snapHead.appendChild(snapClear);
   snapsSec.appendChild(snapHead);
   if (!snaps.length){
-    snapsSec.appendChild(el('p', 'mcp-empty', 'База пуста — запустите планировщик кнопкой выше или в терминале (python scheduler.py).'));
+    snapsSec.appendChild(el('p', 'mcp-empty', 'База пуста — запустите планировщик кнопкой выше.'));
   } else {
     const table = el('table', 'snaps');
     // Колонки — все валюты, встречающиеся в снимках (id и ts — фикс).
@@ -895,7 +892,7 @@ function renderSched(data){
     'Планировщик дёргает MCP-инструменты rates-store: fetch_rates -> save_snapshot по расписанию ' +
     'сбора, а по расписанию отчёта читает read_snapshots и кладёт агрегат в data/reports/. ' +
     'Запустить можно кнопкой выше (фоновый поток этого процесса) или в терминале ' +
-    '(python scheduler.py, режим --once — для cron/Task Scheduler). ' +
+    '(python -m app.scheduler, режим --once — для cron/Task Scheduler). ' +
     'Эта панель читает накопленное: SQLite (read-only) и файлы отчётов.');
   body.appendChild(note);
 
@@ -1319,7 +1316,7 @@ def api_scheduler_reports_clear():
     """Удалить все файлы отчётов (report_*.md|.json) из data/reports/.
 
     Сами снимки в SQLite не трогаем — отчёты можно пересобрать заново
-    (python scheduler.py --report --hours 0 или кнопкой «Отчёт сейчас»).
+    (python -m app.scheduler --report --hours 0 или кнопкой «Отчёт сейчас»).
     """
     import re
 

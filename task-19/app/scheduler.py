@@ -1,9 +1,8 @@
-"""Планировщик: фоновый процесс, который по расписанию дёргает
-MCP-инструменты сервера rates-store и собирает сводку за период.
+"""Планировщик: фоновый сбор курсов по расписанию через MCP-инструменты
+сервера rates-store и агрегированные отчёты за период.
 
-Запуск:  python scheduler.py            (бесконечный цикл по расписанию)
-         python scheduler.py --once     (один сбор — для внешнего cron/Task Scheduler)
-         python scheduler.py --report   (отчёт прямо сейчас из накопленного)
+Запуск: кнопкой «Планировщик» в веб-панели (app/web.py) — фоновый поток
+веб-приложения; либо автономно: python -m app.scheduler [--once|--report].
 
 Расписание (env или CLI): SCHED_INTERVAL_SEC / SCHED_REPORT_INTERVAL_SEC /
 SCHED_REPORT_HOURS. Каждый запуск пишется в SQLite через MCP-инструмент

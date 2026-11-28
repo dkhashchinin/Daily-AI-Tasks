@@ -13,30 +13,19 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-_SERVER_EXE = Path(__file__).resolve().parent.parent / ".venv" / "Scripts" / "atomno-mcp-cbr-rates.exe"
 _VENV_PYTHON = Path(__file__).resolve().parent.parent / ".venv" / "Scripts" / "python.exe"
-# The uv trampoline exe can fail to canonicalize its script path (e.g. after the
-# venv is moved), so prefer launching the installed module via the venv python.
-SERVER_COMMAND = (
-    [str(_VENV_PYTHON), "-m", "mcp_cbr_rates"]
-    if _VENV_PYTHON.exists()
-    else [str(_SERVER_EXE)]
-)
 
 
 def _server_command(module: str) -> list[str]:
     """Launch command for an MCP server module installed in the project venv."""
-    if _VENV_PYTHON.exists():
-        return [str(_VENV_PYTHON), "-m", module]
-    return list(SERVER_COMMAND)
+    return [str(_VENV_PYTHON), "-m", module]
 
 
 # All MCP servers the agent connects to, name -> launch command.
 SERVER_REGISTRY: dict[str, list[str]] = {
-    "cbr-rates": SERVER_COMMAND,
     "tbank-invest": _server_command("mcp_tbank_invest"),
-    # rates-store: данные -> сохранение -> чтение за период;
-    # его дёргает планировщик (app/scheduler.py), агенту он тоже доступен.
+    # rates-store: весь пайплайн «получил -> обработал -> сохранил»
+    # плюс чтение накопленного; его дёргают планировщик и веб-панель.
     "rates-store": _server_command("mcp_rates_store"),
 }
 
@@ -83,7 +72,7 @@ class McpBridge:
     """Keeps one MCP session alive in a background thread and exposes sync calls."""
 
     def __init__(self, command: list[str] | None = None):
-        self._command = list(command) if command else list(SERVER_COMMAND)
+        self._command = list(command) if command else _server_command("mcp_rates_store")
         self._loop = asyncio.new_event_loop()
         self._ready = threading.Event()
         self._error: Exception | None = None

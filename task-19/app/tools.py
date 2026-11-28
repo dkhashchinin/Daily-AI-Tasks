@@ -1,7 +1,7 @@
 """Tool functions for the agent. Model decides which to call and with what args.
 
-Local tools live in TOOL_FUNCS; MCP tools (mcp-cbr-rates) are appended to the
-schemas and dispatched through the bridge by name.
+Local tools live in TOOL_FUNCS; MCP tools (rates-store, tbank-invest) are
+appended to the schemas and dispatched through the bridge by name.
 """
 import ast
 import datetime
