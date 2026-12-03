@@ -1,0 +1,8 @@
+openai
+flask
+python-dotenv
+mcp
+httpx
+grpcio
+grpcio-tools
+protobuf

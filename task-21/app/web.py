@@ -1,0 +1,782 @@
+"""Minimal Flask web agent: user query -> LLM via API -> display answer."""
+from flask import Flask, jsonify, render_template_string, request
+
+from .agent import Agent
+from .config import MODELS, MODEL
+
+app = Flask(__name__)
+
+HTML = r"""<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Агент и индекс документов</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: radial-gradient(1200px 600px at 20% -10%, #1e293b, #0b1120 60%);
+         color:#e2e8f0; height:100vh; display:flex; }
+  .main { width:100%; max-width:920px; margin:0 auto; display:flex; flex-direction:column; height:100%; }
+  header { padding:14px 20px 12px; display:flex; flex-direction:column; gap:10px;
+           border-bottom:1px solid rgba(255,255,255,.08); }
+  .hdr-top { display:flex; align-items:center; gap:12px; min-width:0; }
+  .hdr-top h1 { font-size:16px; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hdr-top .model { margin-left:auto; flex:none; }
+  header .logo { width:30px; height:30px; border-radius:9px; display:grid; place-items:center;
+                 background:linear-gradient(135deg,#2563eb,#7c3aed); }
+  header .model { font-size:12px; color:#94a3b8; background:rgba(255,255,255,.06);
+                  border:1px solid rgba(255,255,255,.1); padding:5px 12px; border-radius:999px; }
+  .navbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .hdr-btn { display:inline-flex; align-items:center; gap:7px; padding:7px 13px; border-radius:999px;
+             font-size:12px; cursor:pointer; color:#e2e8f0; background:rgba(255,255,255,.06);
+             border:1px solid rgba(255,255,255,.1); transition:.15s; font-family:inherit; }
+  .hdr-btn:hover { background:rgba(255,255,255,.12); }
+  .dot { width:8px; height:8px; border-radius:50%; background:#64748b; display:inline-block; flex:none; }
+  .dot.ok { background:#22c55e; box-shadow:0 0 6px rgba(34,197,94,.7); }
+  .dot.err { background:#ef4444; box-shadow:0 0 6px rgba(239,68,68,.7); }
+  .overlay { position:fixed; inset:0; background:rgba(2,6,23,.72); backdrop-filter:blur(2px);
+             display:none; align-items:center; justify-content:center; z-index:50; padding:24px; }
+  .overlay.open { display:flex; }
+  .panel { width:100%; max-width:640px; max-height:80vh; overflow-y:auto; background:#0f172a;
+           border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:20px 22px;
+           box-shadow:0 10px 40px rgba(0,0,0,.5); }
+  .panel-head { display:flex; align-items:center; margin-bottom:6px; }
+  .panel-head h2 { font-size:15px; margin:0; color:#e2e8f0; }
+  .panel-close { margin-left:auto; background:none; border:none; color:#94a3b8; font-size:16px;
+                 cursor:pointer; }
+  .panel-close:hover { color:#e2e8f0; }
+  .msg-empty { margin:8px 0 0; font-size:12px; color:#94a3b8; font-style:italic; }
+  .msg-err { margin-top:6px; font-size:12px; color:#fca5a5; white-space:pre-wrap;
+             word-break:break-word; }
+  #chat { flex:1; overflow-y:auto; padding:24px 20px; display:flex; flex-direction:column; gap:16px; }
+  #chat::-webkit-scrollbar { width:8px; }
+  #chat::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); border-radius:8px; }
+  #chat::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.22); }
+  .row { display:flex; animation:pop .25s ease both; }
+  .row.user { justify-content:flex-end; }
+  .row.assistant { justify-content:flex-start; }
+  @keyframes pop { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  .bubble { max-width:80%; padding:11px 15px; border-radius:16px; line-height:1.55;
+            white-space:pre-wrap; word-wrap:break-word; font-size:14.5px;
+            box-shadow:0 2px 10px rgba(0,0,0,.25); }
+  .user .bubble { background:linear-gradient(135deg,#2563eb,#4f46e5); color:#fff; border-bottom-right-radius:5px; }
+  .assistant .bubble { background:#0f172a; border:1px solid rgba(255,255,255,.07); border-bottom-left-radius:5px; }
+  .error { margin-top:10px; padding:9px 12px; border-radius:9px; font-size:12.5px;
+           background:rgba(239,68,68,.1); color:#fca5a5; border-left:3px solid #ef4444; white-space:pre-wrap; }
+  .dbg { margin-top:8px; font-size:11.5px; color:#94a3b8; }
+  .dbg summary { cursor:pointer; user-select:none; padding:5px 10px; border-radius:8px;
+                 background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08);
+                 display:inline-block; }
+  .dbg summary:hover { background:rgba(255,255,255,.09); color:#e2e8f0; }
+  .dbg pre { margin:8px 0 0; padding:10px; max-height:320px; overflow:auto;
+             background:#0b1120; border:1px solid rgba(255,255,255,.08); border-radius:9px;
+             font-size:11px; line-height:1.5; white-space:pre-wrap; word-wrap:break-word; color:#7dd3fc; }
+  .dbg .trace { margin:6px 0 0; padding:8px 10px; background:#0b1120;
+                border:1px solid rgba(255,255,255,.08); border-radius:9px;
+                white-space:pre-wrap; word-wrap:break-word; color:#a5b4fc; }
+  .typing { display:inline-flex; gap:4px; align-items:center; color:#94a3b8; font-size:13px; }
+  .typing .t-dot { width:7px; height:7px; border-radius:50%; background:#94a3b8; animation:blink 1.2s infinite; }
+  .typing .t-dot:nth-child(2){ animation-delay:.2s; }
+  .typing .t-dot:nth-child(3){ animation-delay:.4s; }
+  @keyframes blink { 0%,80%,100%{ opacity:.2; transform:scale(1); } 40%{ opacity:1; transform:scale(1.15); } }
+  form { display:flex; gap:10px; padding:16px 20px 20px; border-top:1px solid rgba(255,255,255,.08); }
+  #msg { flex:1; padding:13px 15px; border-radius:13px; border:1px solid rgba(255,255,255,.12);
+         background:rgba(255,255,255,.05); color:#e2e8f0; font-size:14.5px; outline:none; transition:.15s; }
+  #msg:focus { border-color:#2563eb; background:rgba(255,255,255,.07); }
+  #send { padding:12px 24px; border-radius:13px; border:none; cursor:pointer; font-size:14.5px; font-weight:600;
+          color:#fff; background:linear-gradient(135deg,#2563eb,#4f46e5);
+          box-shadow:0 4px 14px rgba(37,99,235,.35); transition:.15s; }
+  #send:hover { filter:brightness(1.08); }
+  #send:disabled { opacity:.5; cursor:not-allowed; filter:none; }
+  /* ---------------- Главная: hero ---------------- */
+  .hero { margin:auto; max-width:620px; text-align:center; border:1px solid rgba(255,255,255,.08);
+          background:rgba(255,255,255,.03); border-radius:18px; padding:30px 32px; }
+  .hero h2 { margin:0 0 10px; font-size:18px; color:#e2e8f0; }
+  .hero p { margin:0; font-size:13px; color:#94a3b8; line-height:1.65; }
+  .hero p b { color:#cbd5e1; font-weight:600; }
+  .hero .chips { margin-top:18px; display:flex; flex-wrap:wrap; gap:9px; justify-content:center; }
+  .chip { padding:8px 14px; border-radius:999px; font-size:12.5px; cursor:pointer; color:#bfdbfe;
+          background:rgba(37,99,235,.1); border:1px solid rgba(37,99,235,.35); font-family:inherit;
+          transition:.15s; }
+  .chip:hover { background:rgba(37,99,235,.22); color:#fff; }
+  /* ---------------- Панель «Индекс» (docs) ---------------- */
+  #docs-overlay .panel { max-width:880px; width:94%; }
+  .docs-subtitle { margin-left:auto; margin-right:10px; font-size:10.5px; color:#64748b;
+                   font-family:ui-monospace, Consolas, monospace; letter-spacing:.3px; }
+  .docs-stale { margin-top:12px; padding:9px 12px; border-radius:10px; font-size:12.5px;
+                background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); color:#fbbf24; }
+  .docs-toolbar { margin-top:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;
+                  border:1px solid rgba(255,255,255,.08); border-radius:12px; background:rgba(255,255,255,.03); }
+  .docs-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #docs-query { flex:1 1 220px; padding:9px 12px; border-radius:9px; font-size:13px;
+                border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.05);
+                color:#e2e8f0; outline:none; font-family:inherit; transition:.15s; }
+  #docs-query:focus { border-color:#2563eb; background:rgba(255,255,255,.07); }
+  #docs-strategy { padding:8px 10px; border-radius:9px; background:#1e293b;
+                   border:1px solid rgba(255,255,255,.12); color:#e2e8f0;
+                   font-family:inherit; font-size:12.5px; cursor:pointer; }
+  #docs-strategy option { background:#1e293b; color:#e2e8f0; }
+  .docs-btn { padding:8px 14px; border-radius:9px; font-size:12.5px; cursor:pointer; color:#e2e8f0;
+              background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14);
+              font-family:inherit; transition:.15s; }
+  .docs-btn:hover { background:rgba(255,255,255,.12); }
+  .docs-btn:disabled { opacity:.4; cursor:not-allowed; }
+  .docs-btn.primary { background:linear-gradient(135deg,#2563eb,#4f46e5); border:none;
+                      color:#fff; font-weight:600; }
+  .docs-btn.primary:hover { filter:brightness(1.08); background:linear-gradient(135deg,#2563eb,#4f46e5); }
+  .docs-btn.danger { color:#f87171; border-color:rgba(248,113,113,.35); }
+  .docs-btn.danger:hover { background:rgba(248,113,113,.1); }
+  .docs-btn.stale { color:#4ade80; border-color:rgba(74,222,128,.55); animation:docsPulse 1.8s infinite; }
+  .docs-btn.stale:hover { background:rgba(74,222,128,.1); }
+  @keyframes docsPulse { 0%,100% { box-shadow:0 0 0 0 rgba(74,222,128,.35); }
+                         50% { box-shadow:0 0 0 5px rgba(74,222,128,0); } }
+  .docs-hint { font-size:11px; color:#64748b; line-height:1.45; flex:1 1 auto; }
+  .docs-file-label { position:relative; overflow:hidden; display:inline-flex; cursor:pointer; }
+  .docs-file-label input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  #docs-file-btn { white-space:nowrap; }
+  #docs-file-names { font-size:11px; color:#7dd3fc; }
+  .docs-stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:12px; }
+  .docs-stat { border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:10px 13px;
+               background:rgba(255,255,255,.03); }
+  .docs-stat .k { font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; }
+  .docs-stat .v { margin-top:5px; font-size:16px; font-weight:650; color:#e2e8f0; word-break:break-word; }
+  .docs-stat .v small { font-size:11px; color:#64748b; font-weight:400; }
+  .docs-empty { grid-column:1 / -1; margin:0; padding:14px; text-align:center; font-size:12.5px;
+                color:#94a3b8; border:1px dashed rgba(255,255,255,.15); border-radius:12px; }
+  .docs-section { margin-top:16px; }
+  .docs-section h3 { font-size:13px; color:#cbd5e1; margin:0 0 8px; }
+  .docs-uploads { display:flex; flex-wrap:wrap; gap:8px; }
+  .docs-up-chip { display:inline-flex; align-items:center; gap:8px; padding:5px 8px 5px 12px;
+                  border-radius:999px; background:rgba(37,99,235,.12); border:1px solid rgba(37,99,235,.3);
+                  font-size:12px; color:#bfdbfe; }
+  .docs-up-chip .x { cursor:pointer; color:#93c5fd; font-weight:700; padding:0 3px; border-radius:50%; }
+  .docs-up-chip .x:hover { color:#fff; background:rgba(255,255,255,.15); }
+  table.docs-cmp { width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px;
+                   border:1px solid rgba(255,255,255,.07); border-radius:12px; overflow:hidden; }
+  table.docs-cmp th, table.docs-cmp td { padding:8px 12px; border-bottom:1px solid rgba(255,255,255,.06);
+                                          text-align:left; }
+  table.docs-cmp tr:last-child td { border-bottom:none; }
+  table.docs-cmp thead th { font-size:10.5px; text-transform:uppercase; letter-spacing:.5px;
+                            color:#94a3b8; background:rgba(255,255,255,.03); }
+  table.docs-cmp tbody tr:nth-child(even) { background:rgba(255,255,255,.02); }
+  table.docs-cmp td.num, table.docs-cmp th.num { text-align:right;
+                                                  font-family:ui-monospace, Consolas, monospace; font-size:12px; }
+  table.docs-cmp td.sub { color:#94a3b8; }
+  .docs-result { border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:10px 13px;
+                 margin-top:10px; background:rgba(255,255,255,.03); }
+  .docs-rhead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .docs-score { font-family:ui-monospace, Consolas, monospace; font-size:11.5px; font-weight:700;
+                color:#4ade80; background:rgba(74,222,128,.1); border:1px solid rgba(74,222,128,.3);
+                padding:2px 9px; border-radius:999px; }
+  .docs-rmeta { font-size:12px; color:#94a3b8; }
+  .docs-rmeta b { color:#cbd5e1; font-weight:600; }
+  .docs-flag { font-size:10.5px; padding:1px 8px; border-radius:999px; background:rgba(251,191,36,.1);
+               color:#fbbf24; border:1px solid rgba(251,191,36,.25); }
+  .docs-result pre { margin:9px 0 0; padding:10px 12px; max-height:240px; overflow:auto; background:#0b1120;
+                     border:1px solid rgba(255,255,255,.08); border-radius:9px; font-size:11.5px;
+                     line-height:1.55; color:#a5b4fc; white-space:pre-wrap; word-break:break-word; }
+  .docs-note { margin-top:16px; font-size:11.5px; color:#64748b; line-height:1.6; }
+  .docs-note code { color:#7dd3fc; font-size:11px; }
+</style>
+</head>
+<body>
+<div class="main">
+<header>
+  <div class="hdr-top">
+    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span>
+    <h1>Агент и индекс документов</h1>
+    <span class="model">{{ model }}</span>
+  </div>
+  <nav class="navbar">
+    <button id="docs-btn" class="hdr-btn" type="button" title="Пайплайн индексации документов: чанки, эмбеддинги, сравнение стратегий нарезки">
+      <span class="dot" id="docs-dot"></span>Индекс
+    </button>
+  </nav>
+</header>
+<div id="chat">
+  <div class="hero">
+    <h2>Агент с локальными инструментами</h2>
+    <p>Агент отвечает через LLM и вызывает инструменты: <b>get_current_time</b>,
+       <b>calculate</b>, <b>convert_currency</b> (захардкоженные курсы USD/EUR/RUB),
+       <b>roll_dice</b>, <b>search_tasks</b>. Каждый вызов виден в трейсе под ответом.
+       Кнопка «Индекс» в шапке — пайплайн индексации документов: загрузка файлов,
+       чанки, эмбеддинги, сравнение стратегий нарезки.</p>
+    <div class="chips">
+      <button class="chip" type="button" data-q="Какое сейчас время? И переведи 100 долларов в рубли">Время и конвертация валют</button>
+      <button class="chip" type="button" data-q="Посчитай (128+47)*3 и проверь себя ещё раз инструментом">Калькулятор по шагам</button>
+      <button class="chip" type="button" data-q="Найди в списке задач всё про отчёт">Поиск по задачам</button>
+      <button class="chip" type="button" data-q="Брось два d20 и скажи сумму">Бросок кубиков</button>
+    </div>
+  </div>
+</div>
+<form id="form">
+  <input id="msg" placeholder="Введите ваш запрос..." autocomplete="off">
+  <button id="send" type="submit">Отправить</button>
+</form>
+</div>
+
+<div id="docs-overlay" class="overlay">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Индекс документов</h2>
+      <span class="docs-subtitle">collect → chunk → embed → save</span>
+      <button id="docs-close" class="panel-close" type="button">✕</button>
+    </div>
+    <div id="docs-stale"></div>
+    <div class="docs-toolbar">
+      <div class="docs-row">
+        <input id="docs-query" type="text" autocomplete="off">
+        <select id="docs-strategy" title="По какому индексу искать">
+          <option value="structural">structural (по структуре)</option>
+          <option value="fixed">fixed (фикс. размер)</option>
+        </select>
+        <button id="docs-search" class="docs-btn primary" type="button">Найти</button>
+      </div>
+      <div class="docs-row">
+        <label class="docs-file-label">
+          <input id="docs-file" type="file" multiple
+                 accept=".py,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.yaml,.yml,.toml,.html,.xml,.sql,.log,.sh,.bat,.ps1,.js,.jsx,.ts,.tsx,.css,.env,.example">
+          <span class="docs-btn" id="docs-file-btn">Выбрать файлы…</span>
+        </label>
+        <button id="docs-upload" class="docs-btn" type="button">Загрузить в корпус</button>
+        <span id="docs-file-names"></span>
+        <span class="docs-hint">текстовые файлы до 3 МБ: .py .md .txt .csv .json …</span>
+      </div>
+      <div class="docs-row">
+        <button id="docs-rebuild" class="docs-btn" type="button">Пересобрать индекс</button>
+        <button id="docs-clear" class="docs-btn danger" type="button">Сбросить</button>
+        <span class="docs-hint">«Пересобрать» — собрать индекс из текущих data/uploads/;
+          «Сбросить» — удалить все загруженные файлы и собрать пустой индекс</span>
+      </div>
+    </div>
+    <div id="docs-stats" class="docs-stats"></div>
+    <div id="docs-uploads" class="docs-section"></div>
+    <div id="docs-compare" class="docs-section"></div>
+    <div id="docs-results" class="docs-section"></div>
+    <p class="docs-note">Пайплайн в <code>app/indexer.py</code>: collect → chunk (фикс. 1000 симв. /
+      по структуре: Python def/class по AST, Markdown по заголовкам) → hash n-gram эмбеддинги
+      512 мер → <code>data/index/</code>. Поиск — косинусная близость эмбеддинга запроса к чанкам;
+      жёлтые метки на карточках — флаги качества нарезки (обрыв предложения/функции/списка, потеря
+      контекста).</p>
+  </div>
+</div>
+
+<script>
+const input = document.getElementById('msg');
+const sendBtn = document.getElementById('send');
+const chatEl = document.getElementById('chat');
+const modelBadge = document.querySelector('.model');
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function scroll(){ chatEl.scrollTop = chatEl.scrollHeight; }
+function addRow(cls, text, isError){
+  const row = document.createElement('div'); row.className = 'row ' + cls;
+  const b = document.createElement('div'); b.className = 'bubble';
+  if (cls === 'assistant' && isError) b.className = 'bubble error';
+  b.textContent = text;
+  row.appendChild(b); chatEl.appendChild(row); scroll();
+  return b;
+}
+function showTyping(){
+  hideTyping();
+  const b = addRow('assistant', '');
+  b.innerHTML = '<span class="typing"><span class="t-dot"></span><span class="t-dot"></span><span class="t-dot"></span> Агент думает…</span>';
+  b.id = 'typing';
+}
+function hideTyping(){ const t = document.getElementById('typing'); if (t) t.remove(); }
+
+async function run(){
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  addRow('user', text);
+  showTyping();
+  sendBtn.disabled = true;
+  const bubble = addRow('assistant', '');
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text })
+    });
+    const data = await r.json();
+    hideTyping();
+    if (data.error) {
+      bubble.className = 'bubble error';
+      bubble.textContent = 'Ошибка: ' + data.error;
+    } else {
+      bubble.textContent = data.reply || '(пустой ответ)';
+      if (data.tool_calls_used > 0) {
+        const meta = document.createElement('div');
+        meta.style.cssText = 'margin-top:8px;font-size:11px;color:#64748b;';
+        meta.textContent = 'Инструментов вызвано: ' + data.tool_calls_used + ' · шагов: ' + data.steps;
+        bubble.appendChild(meta);
+      }
+      if (data.tool_trace && data.tool_trace.length) {
+        const d = document.createElement('details');
+        d.className = 'dbg';
+        const s = document.createElement('summary');
+        s.textContent = 'Вызовы инструментов (' + data.tool_trace.length + ')';
+        d.appendChild(s);
+        data.tool_trace.forEach(t => {
+          const p = document.createElement('div');
+          p.className = 'trace';
+          p.textContent = t.name + '(' + JSON.stringify(t.args) + ')\n→ ' + t.result;
+          d.appendChild(p);
+        });
+        bubble.appendChild(d);
+      }
+      if (data.requests && data.requests.length) {
+        data.requests.forEach((req, i) => {
+          const d = document.createElement('details');
+          d.className = 'dbg';
+          const s = document.createElement('summary');
+          s.textContent = 'Запрос #' + (i + 1) + ' к модели: ' + req.messages.length
+            + ' сообщ. · ' + (req.tools ? req.tools.length : 0) + ' инструментов';
+          const pre = document.createElement('pre');
+          pre.textContent = JSON.stringify(req, null, 2);
+          d.appendChild(s);
+          d.appendChild(pre);
+          bubble.appendChild(d);
+        });
+      }
+      if (data.model) modelBadge.textContent = data.model;
+    }
+  } catch (err) {
+    hideTyping();
+    bubble.className = 'bubble error';
+    bubble.textContent = 'Ошибка запроса: ' + err;
+  } finally {
+    sendBtn.disabled = false;
+    input.focus();
+    scroll();
+  }
+}
+
+document.getElementById('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+
+document.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => {
+  const input = document.getElementById('msg');
+  input.value = chip.dataset.q || '';
+  input.focus();
+}));
+
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// ---------------------------------------------------------- Индекс документов (задание 21)
+
+const docsOverlay = document.getElementById('docs-overlay');
+const docsDot = document.getElementById('docs-dot');
+document.getElementById('docs-btn').addEventListener('click', () => { docsOverlay.classList.add('open'); loadDocs(); });
+document.getElementById('docs-close').addEventListener('click', () => docsOverlay.classList.remove('open'));
+docsOverlay.addEventListener('click', (e) => { if (e.target === docsOverlay) docsOverlay.classList.remove('open'); });
+
+const DOCS_METRICS = [
+  ['chunks', 'Чанков', false],
+  ['chars_avg', 'Средний размер, симв.', false],
+  ['chars_max', 'Макс. размер, симв.', false],
+  ['broken_sentence', 'Рвут предложение', false],
+  ['broken_function', 'Рвут функцию/раздел', false],
+  ['broken_list_or_table', 'Рвут список/таблицу', false],
+  ['no_context', 'Без контекста', false],
+  ['no_context_start', '— кусок без сигнатуры/заголовка', true],
+  ['no_context_heading_without_body', '— заголовок без тела', true],
+];
+const DOCS_FLAG_RU = { sentence: 'рвёт предложение', function: 'рвёт функцию', list: 'рвёт список/таблицу' };
+
+function fmtInt(n){
+  if (n === undefined || n === null) return '—';
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function renderDocs(data){
+  const stats = document.getElementById('docs-stats');
+  const upSec = document.getElementById('docs-uploads');
+  const cmp = document.getElementById('docs-compare');
+  const corp = data.corpus || {};
+  const fixed = (data.strategies || {}).fixed || {};
+  const struct = (data.strategies || {}).structural || {};
+
+  const staleBox = document.getElementById('docs-stale');
+  const rb = document.getElementById('docs-rebuild');
+  if (data.stale){
+    staleBox.innerHTML = '';
+    staleBox.appendChild(el('div', 'docs-stale',
+      'Корпус изменился, индекс устарел — поиск идёт по прежним чанкам. ' +
+      'Нажмите «Пересобрать индекс», чтобы учесть текущие файлы.'));
+    rb.classList.add('stale');
+  } else {
+    staleBox.innerHTML = '';
+    rb.classList.remove('stale');
+  }
+
+  stats.innerHTML = '';
+  [
+    ['Файлов в корпусе', fmtInt(corp.files)],
+    ['Символов', fmtInt(corp.chars)],
+    ['≈ страниц текста', corp.pages_est !== undefined ? corp.pages_est : '—'],
+    ['Чанков · fixed', fmtInt(fixed.chunks)],
+    ['Чанков · structural', fmtInt(struct.chunks)],
+    ['Индекс собран', (data.built_at || '—').replace('T', ' ').slice(0, 16)],
+  ].forEach(([k, v]) => {
+    const card = el('div', 'docs-stat');
+    card.appendChild(el('div', 'k', k));
+    card.appendChild(el('div', 'v', String(v)));
+    stats.appendChild(card);
+  });
+  if (!corp.files && !data.stale){
+    stats.appendChild(el('p', 'docs-empty',
+      'Корпус пуст: выберите файлы → «Загрузить в корпус» → «Пересобрать индекс».'));
+  }
+
+  upSec.innerHTML = '';
+  const up = data.uploads || [];
+  if (up.length){
+    upSec.appendChild(el('h3', null, 'Загруженные файлы · data/uploads/'));
+    const row = el('div', 'docs-uploads');
+    up.forEach(u => {
+      const chip = el('span', 'docs-up-chip');
+      chip.appendChild(el('span', null, u.name + ' · ' + u.chars + ' симв.'));
+      const x = el('span', 'x', '✕');
+      x.title = 'Удалить файл из корпуса';
+      x.addEventListener('click', () => deleteUpload(u.name));
+      chip.appendChild(x);
+      row.appendChild(chip);
+    });
+    upSec.appendChild(row);
+  }
+
+  cmp.innerHTML = '';
+  cmp.appendChild(el('h3', null, 'Сравнение стратегий нарезки'));
+  if (!corp.files){
+    cmp.appendChild(el('p', 'msg-empty', 'Данные появятся после загрузки файлов и пересборки индекса.'));
+    return;
+  }
+  const table = el('table', 'docs-cmp');
+  const thead = el('thead');
+  const htr = el('tr');
+  htr.appendChild(el('th', null, 'Метрика'));
+  htr.appendChild(el('th', 'num', 'fixed · 1000 симв.'));
+  htr.appendChild(el('th', 'num', 'structural · заголовки/def'));
+  thead.appendChild(htr);
+  table.appendChild(thead);
+  const tbody = el('tbody');
+  DOCS_METRICS.forEach(([key, label, sub]) => {
+    const tr = el('tr');
+    tr.appendChild(el('td', sub ? 'sub' : null, label));
+    tr.appendChild(el('td', 'num', fmtInt(fixed[key])));
+    tr.appendChild(el('td', 'num', fmtInt(struct[key])));
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  cmp.appendChild(table);
+  cmp.appendChild(el('p', 'docs-note',
+    'Индексы: data/index/index_fixed.json и index_structural.json (эмбеддинги + метаданные ' +
+    'source/title/section/chunk_id + текст чанка); сравнение — comparison.json.'));
+}
+
+async function loadDocs(){
+  try {
+    const r = await fetch('/api/docs');
+    const d = await r.json();
+    if (!r.ok){
+      docsDot.className = 'dot err';
+      const stats = document.getElementById('docs-stats');
+      stats.innerHTML = '<p class="msg-err">' + esc(d.error || ('Ошибка: ' + r.status)) + '</p>';
+      return;
+    }
+    renderDocs(d);
+    docsDot.className = 'dot ok';
+  } catch(e){
+    docsDot.className = 'dot err';
+  }
+}
+
+async function runDocsSearch(){
+  const q = document.getElementById('docs-query').value.trim();
+  const strategy = document.getElementById('docs-strategy').value;
+  const out = document.getElementById('docs-results');
+  if (!q){ out.innerHTML = ''; return; }
+  out.innerHTML = '<p class="msg-empty">Ищем по индексу ' + strategy + '…</p>';
+  try {
+    const r = await fetch('/api/docs/search', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: q, strategy: strategy })
+    });
+    const d = await r.json();
+    out.innerHTML = '';
+    if (!r.ok){ out.appendChild(el('p', 'msg-err', d.error || ('Ошибка: ' + r.status))); return; }
+    if (!d.results.length){ out.appendChild(el('p', 'msg-empty', 'Ничего не найдено.')); return; }
+    out.appendChild(el('h3', null, 'Результаты · ' + d.results.length
+      + ' · стратегия ' + strategy + ' · косинусная близость'));
+    d.results.forEach((res, i) => {
+      const card = el('div', 'docs-result');
+      const head = el('div', 'docs-rhead');
+      head.appendChild(el('span', 'docs-score', '№' + (i + 1) + ' · ' + res.score));
+      const meta = el('span', 'docs-rmeta');
+      meta.appendChild(el('b', null, res.source));
+      meta.appendChild(document.createTextNode(
+        ' › ' + res.section + ' · ' + res.chars + ' симв. · ' + res.chunk_id));
+      head.appendChild(meta);
+      const fl = res.flags || {};
+      ['sentence', 'function', 'list'].forEach(k => {
+        if (fl[k]) head.appendChild(el('span', 'docs-flag', DOCS_FLAG_RU[k]));
+      });
+      if (fl.no_context) head.appendChild(el('span', 'docs-flag', 'без контекста: ' + fl.no_context));
+      card.appendChild(head);
+      const pre = el('pre');
+      pre.textContent = res.preview + (res.text.length > 400 ? '\n…(полный текст — в data/index/)' : '');
+      card.appendChild(pre);
+      out.appendChild(card);
+    });
+  } catch(err){
+    out.innerHTML = '';
+    out.appendChild(el('p', 'msg-err', 'Ошибка запроса: ' + err));
+  }
+}
+
+document.getElementById('docs-search').addEventListener('click', runDocsSearch);
+document.getElementById('docs-query').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runDocsSearch();
+});
+
+async function rebuildDocs(){
+  const btn = document.getElementById('docs-rebuild');
+  btn.disabled = true;
+  btn.textContent = 'Собираем…';
+  try {
+    const r = await fetch('/api/docs/rebuild', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) alert(d.error || ('Ошибка: ' + r.status));
+  } catch(err){
+    alert('Не удалось пересобрать индекс: ' + err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Пересобрать индекс';
+  }
+  loadDocs();
+}
+
+document.getElementById('docs-rebuild').addEventListener('click', rebuildDocs);
+
+async function uploadDocs(){
+  const inp = document.getElementById('docs-file');
+  const files = inp.files;
+  if (!files || !files.length){ alert('Сначала выберите файл(ы)'); return; }
+  const btn = document.getElementById('docs-upload');
+  btn.disabled = true;
+  let ok = 0;
+  for (const file of files){
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const r = await fetch('/api/docs/upload', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (r.ok){
+        ok += 1;
+      } else {
+        alert(file.name + ': ' + (d.error || ('Ошибка: ' + r.status)));
+      }
+    } catch(err){
+      alert(file.name + ': ошибка запроса ' + err);
+    }
+  }
+  inp.value = '';
+  btn.disabled = false;
+  refreshFileLabel();
+  if (ok > 0){
+    alert('Загружено файлов: ' + ok + '. Индекс пересоберётся кнопкой «Пересобрать индекс».');
+  }
+  loadDocs();
+}
+
+function refreshFileLabel(){
+  const files = document.getElementById('docs-file').files;
+  const btn = document.getElementById('docs-file-btn');
+  const names = document.getElementById('docs-file-names');
+  if (!files || !files.length){
+    btn.textContent = 'Выбрать файлы…';
+    names.textContent = '';
+    return;
+  }
+  btn.textContent = 'Выбрать другие…';
+  names.textContent = files.length + (files.length === 1 ? ' файл: ' : ' файла: ')
+    + Array.from(files).map(f => f.name).join(', ');
+}
+document.getElementById('docs-file').addEventListener('change', refreshFileLabel);
+
+async function deleteUpload(name){
+  if (!confirm('Удалить ' + name + ' из корпуса? Индекс пересоберётся кнопкой «Пересобрать индекс».')) return;
+  try {
+    const r = await fetch('/api/docs/upload/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    });
+    const d = await r.json();
+    if (!r.ok) alert(d.error || ('Ошибка: ' + r.status));
+  } catch(err){
+    alert('Не удалось удалить: ' + err);
+    return;
+  }
+  loadDocs();
+}
+
+document.getElementById('docs-upload').addEventListener('click', uploadDocs);
+
+document.getElementById('docs-clear').addEventListener('click', async () => {
+  if (!confirm('Удалить все загруженные файлы (data/uploads/) и собрать пустой индекс?')) return;
+  const btn = document.getElementById('docs-clear');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/docs/clear', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) alert(d.error || ('Ошибка: ' + r.status));
+  } catch(err){
+    alert('Не удалось сбросить индекс: ' + err);
+  } finally {
+    btn.disabled = false;
+  }
+  loadDocs();
+});
+
+
+</script>
+</body>
+</html>"""
+
+
+@app.route("/")
+def index():
+    return render_template_string(HTML, model=MODELS[0])
+
+
+@app.route("/api/chat", methods=["POST"])
+def api_chat():
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or "").strip()
+    if not message:
+        return jsonify({"reply": None, "error": "Запрос не может быть пустым."}), 400
+    try:
+        agent = Agent()
+        result = agent.ask(message)
+        return jsonify({
+            "reply": result["reply"],
+            "tool_calls_used": result["tool_calls_used"],
+            "steps": result["steps"],
+            "requests": result.get("requests", []),
+            "tool_trace": result.get("tool_trace", []),
+            "error": None,
+            "model": MODEL,
+        })
+    except Exception as exc:
+        return jsonify({"reply": None, "error": str(exc), "model": MODEL})
+
+
+@app.route("/api/docs")
+def api_docs():
+    """Статус индекса документов (задание 21): корпус + сравнение стратегий.
+
+    Если индексы ещё не собраны — собирает обе стратегии (idempotent).
+    """
+    from . import indexer
+
+    try:
+        data = indexer.ensure_built()
+    except Exception as exc:
+        return jsonify({"error": f"индекс не удалось построить: {exc}"}), 500
+    data["uploads"] = indexer.list_uploads()
+    data["stale"] = indexer.is_stale()
+    return jsonify(data)
+
+
+@app.route("/api/docs/upload", methods=["POST"])
+def api_docs_upload():
+    """Загрузить текстовый файл в data/uploads/ (multipart, поле 'file').
+
+    Файл попадает в корпус при пересборке индекса.
+    """
+    from . import indexer
+
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return jsonify({"error": "файл не получен (ждём multipart-поле 'file')"}), 400
+    try:
+        rel = indexer.add_upload(f.filename, f.read())
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"file": rel})
+
+
+@app.route("/api/docs/upload/delete", methods=["POST"])
+def api_docs_upload_delete():
+    """Удалить загруженный файл ({"name": ...}) из data/uploads/."""
+    from . import indexer
+
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "")
+    try:
+        indexer.remove_upload(name)
+    except FileNotFoundError:
+        return jsonify({"error": "файл не найден в uploads"}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"removed": name, "uploads": indexer.list_uploads()})
+
+
+@app.route("/api/docs/clear", methods=["POST"])
+def api_docs_clear():
+    """Сброс: удалить все загруженные файлы (data/uploads/) и собрать пустой индекс."""
+    from . import indexer
+
+    try:
+        return jsonify(indexer.clear_index())
+    except Exception as exc:
+        return jsonify({"error": f"сброс не удался: {exc}"}), 500
+
+
+@app.route("/api/docs/search", methods=["POST"])
+def api_docs_search():
+    """Поиск по индексу: эмбеддинг запроса -> косинусная близость к чанкам."""
+    from . import indexer
+
+    data = request.get_json(silent=True) or {}
+    query = str(data.get("query") or "").strip()
+    strategy = "structural" if str(data.get("strategy") or "") == "structural" else "fixed"
+    if not query:
+        return jsonify({"error": "запрос не может быть пустым"}), 400
+    try:
+        results = indexer.search(strategy, query, topk=5)
+    except Exception as exc:
+        return jsonify({"error": f"поиск не удался: {exc}"}), 500
+    if indexer.index_chunk_count(strategy) == 0:
+        return jsonify({"error": "в индексе нет чанков — загрузите файлы в панели «Индекс»"}), 404
+    if not results:
+        return jsonify({"error": "ничего не найдено — попробуйте слова, которые есть в документах"}), 404
+    return jsonify({"strategy": strategy, "query": query, "results": results})
+
+
+@app.route("/api/docs/rebuild", methods=["POST"])
+def api_docs_rebuild():
+    """Пересобрать оба индекса и сравнение (collect -> chunk -> embed -> save)."""
+    from . import indexer
+
+    try:
+        indexer.build_index()
+    except Exception as exc:
+        return jsonify({"error": f"пересборка не удалась: {exc}"}), 500
+    return jsonify(indexer.ensure_built())
+
+
+def main() -> None:
+    app.run(host="0.0.0.0", port=5000)
+
+
+if __name__ == "__main__":
+    main()
