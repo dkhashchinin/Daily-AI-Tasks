@@ -12,6 +12,13 @@
   восстановленный вопрос уходит в retrieval; в генерацию история подмешивается,
   чтобы «а в проде так же?» интерпретировалось в контексте диалога.
 
+Память задачи (день 25, усиление — модель WM из task-15):
+  task_facts — блок фактов текущей задачи (цель, ограничения, что уже
+  уточнено), обновляется после каждой реплики пользователя. Уходит в каждый
+  запрос system-сообщением — цель диалога не теряется к 15-му сообщению,
+  даже когда ранние реплики вышли из окна истории; помогает и при
+  восстановлении вопроса.
+
 Анти-галлюцинации (день 24):
   1. Промпт требует дословные цитаты из найденных чанков и запрет выдумывать.
   2. Гейт релевантности: если поиск не вернул чанков выше порога — ассистент
@@ -214,11 +221,13 @@ def _relevance_ok(chunks: list[dict], mode: str) -> bool:
 
 
 def answer_plain(question: str, *, history: list[dict] | None = None,
+                 task_facts: dict | None = None,
                  model: str | None = None,
                  temperature: float | None = RAG_TEMPERATURE) -> str:
-    """Режим «без RAG»: история диалога + вопрос уходит в модель, без базы."""
+    """Режим «без RAG»: история + память задачи + вопрос, без базы знаний."""
     messages = [
         {"role": "system", "content": PLAIN_SYSTEM_PROMPT},
+        *memory.context_system_messages(task_facts),
         *memory.build_history_messages(history),
         {"role": "user", "content": question},
     ]
@@ -231,6 +240,7 @@ def answer_plain(question: str, *, history: list[dict] | None = None,
 
 
 def answer_rag(question: str, *, history: list[dict] | None = None,
+               task_facts: dict | None = None,
                strategy: str = RAG_STRATEGY,
                topk: int = RAG_TOPK, mode: str = RAG_MODE,
                model: str | None = None,
@@ -242,6 +252,10 @@ def answer_rag(question: str, *, history: list[dict] | None = None,
     уходит уже самодостаточная формулировка; сама история подмешивается
     и в генерацию ответа.
 
+    Память задачи (день 25, усиление): task_facts — цель/ограничения/уточнения
+    (WM из task-15); уходит system-сообщением в генерацию и помогает
+    восстановлению вопроса.
+
     Возвращает {"answer", "quotes", "quote_stats", "refused", "refuse_reason",
     "sources", "context_chars", "strategy", "topk", "retrieval",
     "rewritten_query", "dialog_question", "dialog_rewritten_from"}.
@@ -252,7 +266,9 @@ def answer_rag(question: str, *, history: list[dict] | None = None,
     «не знаю» (ответа в базе нет).
     """
     # Шаг 0 (день 25): восстановить полный вопрос из истории диалога.
-    dialog_rewrite = memory.rewrite_with_history(history, question, model=model)
+    dialog_rewrite = memory.rewrite_with_history(history, question,
+                                                 task_facts=task_facts,
+                                                 model=model)
     search_question = dialog_rewrite["question"]
 
     result = retrieve_ex(search_question, strategy=strategy, mode=mode,
@@ -291,6 +307,7 @@ def answer_rag(question: str, *, history: list[dict] | None = None,
     )
     messages = [
         {"role": "system", "content": CITATION_SYSTEM_PROMPT},
+        *memory.context_system_messages(task_facts),
         *memory.build_history_messages(history, limit=6),
         {"role": "user", "content": user_content},
     ]

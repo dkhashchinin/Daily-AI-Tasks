@@ -96,9 +96,18 @@ def judge_followup(dialog: str, expected: str, answer: str, *,
 
 
 def eval_case(case: dict, *, mode: str = RAG_MODE,
-              model: str | None = None) -> dict:
-    """Один диалог: первый вопрос -> follow-up с проверками памяти."""
+              model: str | None = None, progress=None) -> dict:
+    """Один диалог: первый вопрос -> follow-up с проверками памяти.
+
+    ``progress`` — колбэк веб-прогона (event dict: step / current / total);
+    в CLI остаётся None и шаги не репортятся.
+    """
+    def _p(step: str) -> None:
+        if progress:
+            progress({"step": step})
+
     # Реплика 1: полный вопрос, обычный RAG — из него собирается история.
+    _p("ответ на первый вопрос (RAG)")
     first = rag.answer_rag(case["first_question"], mode=mode, model=model)
     history = [
         {"role": "user", "content": case["first_question"]},
@@ -111,19 +120,23 @@ def eval_case(case: dict, *, mode: str = RAG_MODE,
     )
 
     # Проблема (сырой follow-up в поиск без памяти): попадает ли нужный чанк?
+    _p("сырой follow-up в поиск (без памяти)")
     raw_ex = rerank.retrieve_ex(case["followup"], strategy=rag.RAG_STRATEGY,
                                 mode=mode, topk=TOPK, model=model)
     raw_hit, raw_rank, _ = _hit(raw_ex["chunks"], case["keywords"])
 
     # Решение (день 25): восстановить вопрос из истории и ответить с памятью.
+    _p("восстановление вопроса из истории (LLM)")
     result = rag.answer_rag(case["followup"], history=history, mode=mode,
                             model=model)
+    _p("поиск по восстановленному вопросу")
     rewritten_ex = rerank.retrieve_ex(result["dialog_question"],
                                       strategy=rag.RAG_STRATEGY,
                                       mode=mode, topk=TOPK, model=model)
     rewritten_hit, rewritten_rank, hit_chunk_id = _hit(rewritten_ex["chunks"],
                                                        case["keywords"])
 
+    _p("судья-LLM сверяет ответ с ожиданием")
     judge = judge_followup(dialog_text, case["expected"], result["answer"],
                            model=model)
     return {
@@ -148,9 +161,21 @@ def eval_case(case: dict, *, mode: str = RAG_MODE,
     }
 
 
-def run_eval(*, mode: str = RAG_MODE, model: str | None = None) -> dict:
-    """Полный прогон диалоговых кейсов, отчёт в data/reports/."""
-    items = [eval_case(case, mode=mode, model=model) for case in DIALOG_CASES]
+def run_eval(*, mode: str = RAG_MODE, model: str | None = None,
+             progress=None) -> dict:
+    """Полный прогон диалоговых кейсов, отчёт в data/reports/.
+
+    ``progress`` — колбэк (dict-событие) для веб-прогона: позиция в очереди
+    (dialog/total) и текущий шаг; в CLI не используется.
+    """
+    items = []
+    total = len(DIALOG_CASES)
+    for i, case in enumerate(DIALOG_CASES, 1):
+        def _p(ev: dict, _i=i, _t=total, _case=case) -> None:
+            if progress:
+                progress({"current": _i, "total": _t,
+                          "text": f"Диалог {_i}/{_t}: «{_case['followup']}» — {ev['step']}"})
+        items.append(eval_case(case, mode=mode, model=model, progress=_p))
     summary = {
         "dialogs": len(items),
         "rewrite_changed": sum(1 for i in items if i["rewrite_changed"]),

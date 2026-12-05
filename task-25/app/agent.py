@@ -23,13 +23,18 @@ class Agent:
         self.model = model
         self.temperature = temperature
 
-    def ask(self, user_text: str, history: list[dict] | None = None) -> dict:
+    def ask(self, user_text: str, history: list[dict] | None = None,
+            task_facts: dict | None = None) -> dict:
         """Answer a user message, possibly using tools. Returns a result dict.
 
         history — предыдущие реплики диалога (user/assistant): неполные
         вопросы («а как это настроить?») имеют смысл только в контексте.
+        task_facts — память задачи (цель, ограничения, уточнения): уходит
+        system-сообщением в каждый запрос. Перед ней в промпт попадает
+        долговременная память (профиль, решения, знания — см. ltm.py).
         """
         messages = [
+            *memory.context_system_messages(task_facts),
             *memory.build_history_messages(history),
             {"role": "user", "content": user_text},
         ]

@@ -1,10 +1,69 @@
 """Minimal Flask web agent: user query -> LLM via API -> display answer."""
+import threading
+
 from flask import Flask, jsonify, render_template_string, request
 
 from .agent import Agent
 from .config import MODELS, MODEL
 
 app = Flask(__name__)
+
+# Прогресс фоновых прогонов eval (панель «Память · диалог»): POST запускает
+# прогон в daemon-потоке и сразу отвечает, клиент опрашивает *-progress.
+_eval_progress: dict[str, dict] = {
+    "memory": {"running": False, "done": False, "text": "", "current": 0,
+               "total": 0, "error": None},
+    "memory_long": {"running": False, "done": False, "text": "", "current": 0,
+                    "total": 0, "error": None},
+}
+_eval_progress_lock = threading.Lock()
+
+
+def _eval_progress_get(kind: str) -> dict:
+    with _eval_progress_lock:
+        return dict(_eval_progress[kind])
+
+
+def _eval_progress_update(kind: str, **fields) -> None:
+    with _eval_progress_lock:
+        _eval_progress[kind].update(fields)
+
+
+def _run_memory_eval_bg() -> None:
+    """Прогон короткого eval памяти в фоне; события шагов -> _eval_progress."""
+    from . import eval_memory
+
+    def cb(ev: dict) -> None:
+        _eval_progress_update("memory", text=ev.get("text", ""),
+                              current=ev.get("current", 0),
+                              total=ev.get("total", 0))
+    try:
+        eval_memory.run_eval(progress=cb)
+        _eval_progress_update("memory", running=False, done=True,
+                              text="Прогон завершён — отчёт готов.")
+    except Exception as exc:  # noqa: BLE001 — ошибка уходит в панель
+        _eval_progress_update("memory", running=False, done=True,
+                              error=f"прогон не удался: {exc}",
+                              text="Прогон прерван ошибкой.")
+
+
+def _run_memory_long_eval_bg() -> None:
+    """Прогон длинных сценариев в фоне; события шагов -> _eval_progress."""
+    from . import eval_memory_long
+
+    def cb(ev: dict) -> None:
+        _eval_progress_update("memory_long", text=ev.get("text", ""),
+                              current=ev.get("current", 0),
+                              total=ev.get("total", 0))
+    try:
+        eval_memory_long.run_eval(progress=cb)
+        _eval_progress_update("memory_long", running=False, done=True,
+                              text="Прогон завершён — отчёт готов.")
+    except Exception as exc:  # noqa: BLE001
+        _eval_progress_update("memory_long", running=False, done=True,
+                              error=f"прогон не удался: {exc}",
+                              text="Прогон прерван ошибкой.")
+
 
 HTML = r"""<!doctype html>
 <html lang="ru">
@@ -147,6 +206,34 @@ HTML = r"""<!doctype html>
                          50% { box-shadow:0 0 0 5px rgba(74,222,128,0); } }
   .docs-hint { font-size:11px; color:#64748b; line-height:1.45; flex:1 1 auto; }
   .docs-file-label { position:relative; overflow:hidden; display:inline-flex; cursor:pointer; }
+  /* ---------------- Прогресс фонового прогона eval ---------------- */
+  .eval-progress { margin-top:12px; padding:10px 12px; border-radius:10px;
+                   background:rgba(37,99,235,.06); border:1px solid rgba(37,99,235,.3);
+                   display:flex; align-items:center; gap:10px; }
+  .eval-progress-bar { flex:none; width:180px; height:6px; border-radius:4px;
+                       background:rgba(255,255,255,.1); overflow:hidden; }
+  .eval-progress-fill { height:100%; width:0;
+                        background:linear-gradient(90deg,#2563eb,#4f46e5);
+                        transition:width .5s ease; }
+  .eval-progress-text { font-size:11.5px; color:#93c5fd; line-height:1.4; }
+  /* ---------------- Панель «Память сессии»: LTM ---------------- */
+  .ltm-mini { margin-left:6px; padding:1px 7px; font-size:10px; border-radius:6px; cursor:pointer;
+              color:#7dd3fc; background:rgba(125,211,252,.08); border:1px solid rgba(125,211,252,.3);
+              font-family:inherit; }
+  .ltm-mini:hover { background:rgba(125,211,252,.18); }
+  .ltm-badge { color:#64748b; font-size:10px; font-family:ui-monospace, Consolas, monospace; }
+  .ltm-values { margin-top:4px; padding-left:12px; color:#94a3b8; font-size:11px; line-height:1.5; }
+  .ltm-form { margin-top:10px; display:flex; gap:6px; flex-wrap:wrap; }
+  .ltm-input { padding:7px 10px; border-radius:8px; font-size:12px; font-family:inherit;
+               background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.12);
+               color:#e2e8f0; outline:none; }
+  .ltm-input:focus { border-color:#2563eb; }
+  .ltm-input.ltm-grow { flex:1 1 180px; }
+  .ltm-journal { margin-top:10px; }
+  .ltm-journal summary { cursor:pointer; font-size:12px; color:#64748b; }
+  .ltm-journal summary:hover { color:#94a3b8; }
+  .ltm-jt { color:#64748b; font-family:ui-monospace, Consolas, monospace; font-size:10px;
+            margin-right:6px; }
   .docs-file-label input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; }
   #docs-file-btn { white-space:nowrap; }
   #docs-file-names { font-size:11px; color:#7dd3fc; }
@@ -252,6 +339,9 @@ HTML = r"""<!doctype html>
     <button id="mem-btn" class="hdr-btn" type="button" title="День 25: память диалога — история сессий, восстановление неполных вопросов («а как это настроить?») из диалога перед поиском">
       <span class="dot" id="mem-dot"></span>Память · диалог
     </button>
+    <button id="memview-btn" class="hdr-btn" type="button" title="Память текущей сессии: факты задачи (цель, ограничения, уточнения) и история диалога на сервере">
+      Память сессии
+    </button>
     <button id="newchat-btn" class="hdr-btn" type="button" title="Сбросить память диалога и начать новую сессию">
       ＋ Новый диалог
     </button>
@@ -272,12 +362,6 @@ HTML = r"""<!doctype html>
        самодостаточные из предыдущих реплик (восстановленная формулировка
        видна в блоке поиска под ответом).</p>
     <div class="chips">
-      <button class="chip" type="button" data-q="Что такое амортизация облигации?">1 · амортизация облигации</button>
-      <button class="chip" type="button" data-q="Чем расчетный фьючерс отличается от поставочного?">1 · фьючерсы: расчетный vs поставочный</button>
-      <button class="chip" type="button" data-q="А по какому из них инвестор обязан купить актив?">2 · «а по какому из них?»</button>
-      <button class="chip" type="button" data-q="В каких случаях брокер не берёт плату за перенос маржинальной позиции?">1 · плата за перенос позиции</button>
-      <button class="chip" type="button" data-q="А если долг больше этой суммы?">2 · «а если долг больше?»</button>
-      <button class="chip" type="button" data-q="Что означает код ошибки ERR-4021 и как его исправить?">RAG: код ошибки ERR-4021</button>
       <button class="chip" type="button" data-q="Какое сейчас время? И переведи 100 долларов в рубли">Время и конвертация валют</button>
     </div>
   </div>
@@ -435,8 +519,53 @@ HTML = r"""<!doctype html>
       </div>
       <div class="docs-row" id="mem-meta"></div>
     </div>
+    <div id="mem-progress" class="eval-progress" style="display:none;">
+      <div class="eval-progress-bar"><div id="mem-progress-fill" class="eval-progress-fill"></div></div>
+      <span id="mem-progress-text" class="eval-progress-text"></span>
+    </div>
     <div id="mem-summary" class="docs-stats"></div>
     <div id="mem-results" class="docs-section"></div>
+    <div class="docs-toolbar" style="margin-top:18px;">
+      <div class="docs-row">
+        <button id="memlong-run" class="docs-btn primary" type="button">Прогнать длинные сценарии</button>
+        <span class="docs-hint">2 сценария по 11 сообщений, в каждом 5 вопросов,
+          где предмет назван только в предыдущих репликах, + финальная проверка
+          цели. Считаем попадания сырой фразы vs восстановленного вопроса,
+          источники на каждом ответе и удержание цели (судья-LLM). Память задачи
+          (цель/ограничения/уточнения — WM из task-15) обновляется каждой
+          репликой. Прогон — <code>app/eval_memory_long.py</code>.</span>
+      </div>
+      <div class="docs-row" id="memlong-meta"></div>
+    </div>
+    <div id="memlong-progress" class="eval-progress" style="display:none;">
+      <div class="eval-progress-bar"><div id="memlong-progress-fill" class="eval-progress-fill"></div></div>
+      <span id="memlong-progress-text" class="eval-progress-text"></span>
+    </div>
+    <div id="memlong-summary" class="docs-stats"></div>
+    <div id="memlong-results" class="docs-section"></div>
+  </div>
+</div>
+
+<div id="memview-overlay" class="overlay">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Память текущей сессии</h2>
+      <span class="docs-subtitle" id="memview-sid"></span>
+      <button id="memview-close" class="panel-close" type="button">✕</button>
+    </div>
+    <div class="docs-toolbar">
+      <div class="docs-row">
+        <button id="memview-refresh" class="docs-btn" type="button">Обновить</button>
+        <span class="docs-hint">память задачи и история хранятся на сервере
+          (<code>data/sessions/</code>) и переживают перезагрузку страницы;
+          долговременная память (<code>data/ltm.json</code>) переживает и
+          «Новый диалог»; в промпт уходит LTM + вся память задачи + 6 последних
+          реплик истории</span>
+      </div>
+    </div>
+    <div id="memview-facts" class="docs-section"></div>
+    <div id="memview-ltm" class="docs-section"></div>
+    <div id="memview-history" class="docs-section"></div>
   </div>
 </div>
 
@@ -548,6 +677,24 @@ async function run(){
         });
         qd.appendChild(qs);
         bubble.appendChild(qd);
+      }
+      if (data.task_facts) {
+        const tf = document.createElement('details');
+        tf.className = 'dbg';
+        const tfs = document.createElement('summary');
+        const facts = data.task_facts;
+        tfs.textContent = 'Память задачи (' + Object.keys(facts).length + '): цель, ограничения, что уточнено';
+        const tfl = document.createElement('div');
+        tfl.className = 'src-list';
+        Object.keys(facts).sort().forEach(k => {
+          const item = document.createElement('div');
+          item.className = 'src-item';
+          item.innerHTML = '<b>' + esc(k) + '</b> — ' + esc(facts[k]);
+          tfl.appendChild(item);
+        });
+        tf.appendChild(tfs);
+        tf.appendChild(tfl);
+        bubble.appendChild(tf);
       }
       if (data.tool_calls_used > 0) {
         const meta = document.createElement('div');
@@ -1444,7 +1591,7 @@ document.getElementById('cit-run').addEventListener('click', runCit);
 const memOverlay = document.getElementById('mem-overlay');
 const memDot = document.getElementById('mem-dot');
 
-document.getElementById('mem-btn').addEventListener('click', () => { memOverlay.classList.add('open'); loadMem(); });
+document.getElementById('mem-btn').addEventListener('click', () => { memOverlay.classList.add('open'); loadMem(); loadMemLong(); });
 document.getElementById('mem-close').addEventListener('click', () => memOverlay.classList.remove('open'));
 memOverlay.addEventListener('click', (e) => { if (e.target === memOverlay) memOverlay.classList.remove('open'); });
 
@@ -1521,6 +1668,10 @@ function renderMem(report){
 async function loadMem(){
   const results = document.getElementById('mem-results');
   try {
+    // прогон уже идёт (открытие панели / F5 посреди запуска)? — показываем бар
+    const pr = await fetch('/api/rag/memory/progress');
+    const pd0 = await pr.json();
+    if (pd0.running) await watchEvalProgress('', 'mem');
     const r = await fetch('/api/rag/memory');
     if (r.status === 404){
       memDot.className = 'dot';
@@ -1547,12 +1698,16 @@ async function runMem(){
   const btn = document.getElementById('mem-run');
   const results = document.getElementById('mem-results');
   const summary = document.getElementById('mem-summary');
+  const prog = document.getElementById('mem-progress');
+  const fill = document.getElementById('mem-progress-fill');
+  const ptext = document.getElementById('mem-progress-text');
   btn.disabled = true;
-  btn.textContent = 'Прогон идёт… (пара минут)';
+  btn.textContent = 'Прогон идёт…';
   summary.innerHTML = '';
   results.innerHTML = '';
-  results.appendChild(el('p', 'msg-empty',
-    'Проигрываем 5 диалогов: ответ на первый вопрос → сырой vs восстановленный follow-up → судья…'));
+  prog.style.display = '';
+  fill.style.width = '0%';
+  ptext.textContent = 'Старт прогона…';
   try {
     const r = await fetch('/api/rag/memory', { method: 'POST' });
     const d = await r.json();
@@ -1561,7 +1716,13 @@ async function runMem(){
       results.appendChild(el('p', 'msg-err', d.error || ('Ошибка: ' + r.status)));
       return;
     }
-    renderMem(d);
+    const pd = await watchEvalProgress('', 'mem');
+    if (pd.error){
+      results.innerHTML = '';
+      results.appendChild(el('p', 'msg-err', pd.error));
+      return;
+    }
+    await loadMem();
     memDot.className = 'dot ok';
   } catch(err){
     results.innerHTML = '';
@@ -1569,11 +1730,374 @@ async function runMem(){
   } finally {
     btn.disabled = false;
     btn.textContent = 'Запустить прогон';
+    prog.style.display = 'none';
+  }
+}
+
+// Живой прогресс фонового прогона: бар + текст текущего шага (эндпоинт *-progress).
+// kind: '' — короткий eval памяти, 'long/' — длинные сценарии.
+async function watchEvalProgress(kind, prefix){
+  const prog = document.getElementById(prefix + '-progress');
+  const fill = document.getElementById(prefix + '-progress-fill');
+  const ptext = document.getElementById(prefix + '-progress-text');
+  prog.style.display = '';
+  let pd;
+  while (true){
+    await new Promise(res => setTimeout(res, 1200));
+    const pr = await fetch('/api/rag/memory/' + kind + 'progress');
+    pd = await pr.json();
+    if (pd.text) ptext.textContent = pd.text;
+    if (pd.total) fill.style.width = Math.round(100 * pd.current / pd.total) + '%';
+    if (!pd.running) return pd;
   }
 }
 
 document.getElementById('mem-run').addEventListener('click', runMem);
 
+// ---------------------------------------- Длинные сценарии 10-15 сообщений
+
+async function loadMemLong(){
+  const results = document.getElementById('memlong-results');
+  try {
+    // прогон уже идёт (открытие панели / F5 посреди запуска)? — показываем бар
+    const pr = await fetch('/api/rag/memory/long/progress');
+    const pd0 = await pr.json();
+    if (pd0.running) await watchEvalProgress('long/', 'memlong');
+    const r = await fetch('/api/rag/memory/long');
+    if (r.status === 404){
+      results.innerHTML = '';
+      results.appendChild(el('p', 'msg-empty',
+        'Длинные сценарии ещё не прогонялись — нажмите «Прогнать длинные сценарии».'));
+      return;
+    }
+    const d = await r.json();
+    if (!r.ok){
+      results.innerHTML = '';
+      results.appendChild(el('p', 'msg-err', d.error || ('Ошибка: ' + r.status)));
+      return;
+    }
+    renderMemLong(d);
+  } catch(e){ /* панель не критична */ }
+}
+
+function renderMemLong(report){
+  const s = report.summary || {};
+  const meta = document.getElementById('memlong-meta');
+  meta.innerHTML = '';
+  meta.appendChild(el('span', 'docs-hint', 'Прогон от '
+    + (report.built_at || '—').replace('T', ' ').slice(0, 16)
+    + ' · модель ' + report.model + ' · режим ' + report.mode
+    + ' · top-' + report.topk));
+
+  const stats = document.getElementById('memlong-summary');
+  stats.innerHTML = '';
+  [
+    ['Сценариев × сообщений', s.scenarios + ' × ' + Math.round((s.messages || 0) / (s.scenarios || 1))],
+    ['Анафорических вопросов', s.anaphoric_questions],
+    ['Сырая фраза: чанк найден', s.raw_hits + '/' + s.anaphoric_questions],
+    ['Восстановленный: чанк найден', s.rewritten_hits + '/' + s.anaphoric_questions],
+    ['Ответов с источниками', s.sources_covered + '/' + s.rag_answers
+      + (s.sources_share !== undefined ? ' (' + Math.round(s.sources_share * 100) + '%)' : '')],
+    ['Цель удержана (судья)', 'да ' + s.goal_yes + ' · частично ' + s.goal_partial + ' · нет ' + s.goal_no],
+  ].forEach(([k, v]) => {
+    const card = el('div', 'docs-stat');
+    card.appendChild(el('div', 'k', k));
+    card.appendChild(el('div', 'v', String(v)));
+    stats.appendChild(card);
+  });
+
+  const out = document.getElementById('memlong-results');
+  out.innerHTML = '';
+  (report.items || []).forEach(sc => {
+    const h = el('h3', null, 'Сценарий ' + sc.id + ' · ' + sc.title
+      + ' (' + sc.messages + ' сообщ.) — цель: ' + sc.goal);
+    out.appendChild(h);
+    const facts = sc.task_facts || {};
+    const factKeys = Object.keys(facts);
+    if (factKeys.length){
+      const fbox = el('div', 'eval-detail');
+      fbox.appendChild(el('p', null, 'Память задачи к финалу (WM):'));
+      factKeys.sort().forEach(k => {
+        const p = el('p');
+        p.appendChild(el('b', null, k));
+        p.appendChild(document.createTextNode(': ' + facts[k]));
+        fbox.appendChild(p);
+      });
+      out.appendChild(fbox);
+    }
+    const table = el('table', 'docs-cmp');
+    const thead = el('thead');
+    const htr = el('tr');
+    ['№', 'Сообщение', 'Восстановленный вопрос', 'Сырой', 'Восстан.', 'Источники']
+      .forEach((t, i) => htr.appendChild(el('th', i >= 3 ? 'num' : null, t)));
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    sc.turns.forEach(t => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'num', t.n));
+      const qtd = el('td');
+      const qd = el('details');
+      const kindLabel = t.kind === 'anaphoric' ? 'анфор.' : (t.kind === 'goal_check' ? 'цель' : 'полный');
+      qd.appendChild(el('summary', null, '(' + kindLabel + ') ' + t.text));
+      const box = el('div', 'eval-detail');
+      if (t.expected) box.appendChild(el('p', null, 'Ожидание: ' + t.expected));
+      if (t.standalone_question) box.appendChild(el('p', null, 'Восстановлено: «' + t.standalone_question + '»'));
+      if (t.goal_verdict) box.appendChild(el('p', null, 'Судья (цель): ' + t.goal_verdict + ' — ' + (t.goal_reason || '')));
+      const pa = el('details');
+      pa.appendChild(el('summary', null, 'Ответ RAG'));
+      pa.appendChild(el('pre', null, t.answer || '(пустой)'));
+      box.appendChild(pa);
+      qd.appendChild(box);
+      qtd.appendChild(qd);
+      tr.appendChild(qtd);
+      tr.appendChild(el('td', null, t.standalone_question && t.kind !== 'full' ? t.standalone_question : '—'));
+      tr.appendChild(el('td', 'num', t.raw_hit === undefined ? '—' : (t.raw_hit ? '✓ ' + t.raw_hit_rank : '✗')));
+      tr.appendChild(el('td', 'num', t.rewritten_hit === undefined ? '—' : (t.rewritten_hit ? '✓ ' + t.rewritten_hit_rank : '✗')));
+      tr.appendChild(el('td', 'num', t.has_sources ? '✓' : '✗'));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    out.appendChild(table);
+  });
+  out.appendChild(el('p', 'docs-note',
+    'Сырой = анафорический вопрос ушёл в поиск как есть (без памяти); '
+    + 'восстан. = вопрос, собранный пайплайном из истории + памяти задачи. '
+    + 'Источники ✓ = на ответе есть чанки из базы. Цель проверяет судья-LLM '
+    + 'на финальном сообщении сценария.'));
+}
+
+async function runMemLong(){
+  const btn = document.getElementById('memlong-run');
+  const results = document.getElementById('memlong-results');
+  const summary = document.getElementById('memlong-summary');
+  const prog = document.getElementById('memlong-progress');
+  const fill = document.getElementById('memlong-progress-fill');
+  const ptext = document.getElementById('memlong-progress-text');
+  btn.disabled = true;
+  btn.textContent = 'Прогон идёт…';
+  summary.innerHTML = '';
+  results.innerHTML = '';
+  prog.style.display = '';
+  fill.style.width = '0%';
+  ptext.textContent = 'Старт прогона…';
+  try {
+    const r = await fetch('/api/rag/memory/long', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok){
+      results.innerHTML = '';
+      results.appendChild(el('p', 'msg-err', d.error || ('Ошибка: ' + r.status)));
+      return;
+    }
+    const pd = await watchEvalProgress('long/', 'memlong');
+    if (pd.error){
+      results.innerHTML = '';
+      results.appendChild(el('p', 'msg-err', pd.error));
+      return;
+    }
+    await loadMemLong();
+  } catch(err){
+    results.innerHTML = '';
+    results.appendChild(el('p', 'msg-err', 'Ошибка запроса: ' + err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Прогнать длинные сценарии';
+    prog.style.display = 'none';
+  }
+}
+
+document.getElementById('memlong-run').addEventListener('click', runMemLong);
+
+// ------------------------------------------------ Память текущей сессии (просмотр)
+
+const memviewOverlay = document.getElementById('memview-overlay');
+
+document.getElementById('memview-btn').addEventListener('click', () => { memviewOverlay.classList.add('open'); loadMemView(); });
+document.getElementById('memview-close').addEventListener('click', () => memviewOverlay.classList.remove('open'));
+memviewOverlay.addEventListener('click', (e) => { if (e.target === memviewOverlay) memviewOverlay.classList.remove('open'); });
+document.getElementById('memview-refresh').addEventListener('click', loadMemView);
+
+async function loadMemView(){
+  const factsSec = document.getElementById('memview-facts');
+  const histSec = document.getElementById('memview-history');
+  document.getElementById('memview-sid').textContent = 'сессия ' + sessionId.slice(0, 12) + '…';
+  loadLtm();
+  try {
+    const r = await fetch('/api/session/' + sessionId);
+    const d = await r.json();
+    if (!r.ok){
+      factsSec.innerHTML = ''; histSec.innerHTML = '';
+      factsSec.appendChild(el('p', 'msg-err', d.error || ('Ошибка: ' + r.status)));
+      return;
+    }
+    const facts = d.task_facts || {};
+    const keys = Object.keys(facts);
+    factsSec.innerHTML = '';
+    factsSec.appendChild(el('h3', null, 'Память задачи (цель, ограничения, что уточнено)'));
+    if (!keys.length){
+      factsSec.appendChild(el('p', 'msg-empty',
+        'Фактов пока нет — они появятся после первой реплики в диалоге.'));
+    } else {
+      const list = el('div', 'src-list');
+      keys.sort().forEach(k => {
+        const item = el('div', 'src-item');
+        item.innerHTML = '<b>' + esc(k) + '</b> — ' + esc(facts[k]) +
+          ' <button class="ltm-mini" data-promote="' + esc(k) + '" title="Перенести в долговременную память">→ LTM</button>';
+        list.appendChild(item);
+      });
+      factsSec.appendChild(list);
+      factsSec.appendChild(el('p', 'docs-hint',
+        '«→ LTM» — перенести факт в долговременную память: он переживёт «Новый диалог» и станет учитываться во всех будущих чатах.'));
+      list.querySelectorAll('[data-promote]').forEach(b =>
+        b.addEventListener('click', () => promoteToLtm(b.getAttribute('data-promote'))));
+    }
+    const h = d.history || [];
+    histSec.innerHTML = '';
+    histSec.appendChild(el('h3', null, 'История диалога (' + h.length + ' сообщ.)'));
+    if (!h.length){
+      histSec.appendChild(el('p', 'msg-empty', 'История пуста.'));
+    } else {
+      const list = el('div', 'src-list');
+      h.forEach((m, i) => {
+        const item = el('div', 'src-item');
+        const who = m.role === 'user' ? '<b>Пользователь</b>' : '<b>Ассистент</b>';
+        const text = m.content.length > 220 ? m.content.slice(0, 220) + '…' : m.content;
+        item.innerHTML = (i + 1) + '. ' + who + ' · ' + esc(text);
+        list.appendChild(item);
+      });
+      histSec.appendChild(list);
+    }
+  } catch(e){
+    factsSec.innerHTML = '';
+    factsSec.appendChild(el('p', 'msg-err', 'Ошибка запроса: ' + e));
+  }
+}
+
+// --------------------------------------------------- Долговременная память (LTM)
+
+const LTM_CAT_LABEL = { profile: 'Профиль', decision: 'Решения', knowledge: 'Знания' };
+const LTM_POLICY_LABEL = { latest: 'перезапись', append: 'список', ttl: 'до конца задачи' };
+
+async function loadLtm(){
+  const sec = document.getElementById('memview-ltm');
+  sec.innerHTML = '';
+  sec.appendChild(el('h3', null, 'Долговременная память (профиль · решения · знания)'));
+  let d;
+  try {
+    const r = await fetch('/api/ltm');
+    d = await r.json();
+    if (!r.ok){ sec.appendChild(el('p', 'msg-err', d.error || ('Ошибка: ' + r.status))); return; }
+  } catch(e){ sec.appendChild(el('p', 'msg-err', 'Ошибка запроса: ' + e)); return; }
+
+  const entries = d.entries || [];
+  const byCat = {};
+  entries.forEach(e => { (byCat[e.category] = byCat[e.category] || []).push(e); });
+  const cats = ['profile', 'decision', 'knowledge'].filter(c => byCat[c] && byCat[c].length);
+
+  if (!entries.length){
+    sec.appendChild(el('p', 'msg-empty',
+      'Записей нет. Добавьте факт формой ниже или перенесите «→ LTM» из памяти задачи.'));
+  } else {
+    const list = el('div', 'src-list');
+    cats.forEach(cat => {
+      byCat[cat].forEach(e => {
+        const item = el('div', 'src-item');
+        const ts = (e.updated_at || '').replace('T', ' ').slice(0, 16);
+        if (e.policy === 'append' && Array.isArray(e.values)){
+          item.innerHTML = '<b>[' + esc(LTM_CAT_LABEL[cat] || cat) + ']</b> ' + esc(e.key) +
+            ' <span class="ltm-badge">список</span>' +
+            ' <button class="ltm-mini" data-del="' + e.id + '">✕</button>';
+          const sub = el('div', 'ltm-values');
+          e.values.forEach(v => {
+            sub.appendChild(el('div', null, '· ' + (v.at || '').replace('T',' ').slice(0,16) + ' — ' + v.value));
+          });
+          item.appendChild(sub);
+        } else {
+          item.innerHTML = '<b>[' + esc(LTM_CAT_LABEL[cat] || cat) + ']</b> ' + esc(e.key) +
+            ' — ' + esc(e.value) +
+            ' <span class="ltm-badge">' + esc(LTM_POLICY_LABEL[e.policy] || e.policy) + ' · ' + esc(ts) + '</span>' +
+            ' <button class="ltm-mini" data-del="' + e.id + '">✕</button>';
+        }
+        list.appendChild(item);
+      });
+    });
+    list.querySelectorAll('[data-del]').forEach(b =>
+      b.addEventListener('click', () => deleteLtm(Number(b.getAttribute('data-del')))));
+    sec.appendChild(list);
+  }
+
+  const tools = el('div', 'docs-row');
+  tools.style.marginTop = '10px';
+  const clearBtn = el('button', 'docs-btn danger', 'Очистить LTM');
+  clearBtn.type = 'button';
+  clearBtn.addEventListener('click', async () => {
+    if (!confirm('Удалить все записи долговременной памяти?')) return;
+    await fetch('/api/ltm/clear', { method: 'POST' });
+    loadLtm();
+  });
+  tools.appendChild(clearBtn);
+  sec.appendChild(tools);
+
+  const form = el('div', 'ltm-form');
+  const catSel = el('select', 'ltm-input');
+  ['profile', 'decision', 'knowledge'].forEach(c => {
+    const o = document.createElement('option');
+    o.value = c; o.textContent = LTM_CAT_LABEL[c];
+    catSel.appendChild(o);
+  });
+  const polSel = el('select', 'ltm-input');
+  ['latest', 'append', 'ttl'].forEach(p => {
+    const o = document.createElement('option');
+    o.value = p; o.textContent = LTM_POLICY_LABEL[p];
+    polSel.appendChild(o);
+  });
+  const keyIn = el('input', 'ltm-input'); keyIn.placeholder = 'ключ, напр. стиль ответа';
+  const valIn = el('input', 'ltm-input ltm-grow'); valIn.placeholder = 'значение';
+  const addBtn = el('button', 'docs-btn primary', 'Сохранить');
+  addBtn.type = 'button';
+  addBtn.addEventListener('click', async () => {
+    if (!keyIn.value.trim() || !valIn.value.trim()) return;
+    await fetch('/api/ltm/upsert', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: catSel.value, policy: polSel.value,
+                             key: keyIn.value, value: valIn.value })
+    });
+    loadLtm();
+  });
+  [catSel, polSel, keyIn, valIn, addBtn].forEach(x => form.appendChild(x));
+  sec.appendChild(form);
+
+  const journal = d.journal || [];
+  if (journal.length){
+    const jWrap = el('details', 'ltm-journal');
+    jWrap.appendChild(el('summary', null, 'Журнал памяти (' + journal.length + ')'));
+    const jList = el('div', 'src-list');
+    journal.forEach(j => {
+      const item = el('div', 'src-item');
+      item.innerHTML = '<span class="ltm-jt">' + esc((j.at || '').replace('T', ' ').slice(0, 16)) +
+        ' ' + esc(j.action) + '</span> ' + esc(j.note || (j.key + ': ' + (j.old || '—') + ' → ' + (j.new || '—')));
+      jList.appendChild(item);
+    });
+    jWrap.appendChild(jList);
+    sec.appendChild(jWrap);
+  }
+}
+
+async function deleteLtm(id){
+  await fetch('/api/ltm/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id })
+  });
+  loadLtm();
+}
+
+async function promoteToLtm(key){
+  await fetch('/api/ltm/promote', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: sessionId, keys: [key], remove: true })
+  });
+  loadMemView();
+}
 
 </script>
 </body>
@@ -1595,6 +2119,9 @@ def api_chat():
         return jsonify({"reply": None, "error": "Запрос не может быть пустым."}), 400
     # Память диалога (день 25): загружаем историю сессии; неполные вопросы
     # («а как это настроить?») восстанавливаются из неё перед поиском.
+    # Память задачи (усиление, WM из task-15): блок фактов (цель,
+    # ограничения, что уточнено) обновляется каждой репликой пользователя
+    # и уходит system-сообщением в каждый запрос.
     from . import memory
 
     def remember_turn(role: str, content: str) -> None:
@@ -1602,6 +2129,10 @@ def api_chat():
         if session_id:
             memory.append_turn(session_id, role, content)
 
+    if session_id:
+        task_facts = memory.update_session_task_facts(session_id, message)
+    else:
+        task_facts = {}
     history = memory.load_history(session_id) if session_id else []
     try:
         if mode in ("plain", "rag-vector", "rag-full"):
@@ -1611,6 +2142,7 @@ def api_chat():
                 # вопрос -> retrieval (вектор или rewrite+гибрид+реранкинг) -> LLM
                 retrieval_mode = "full" if mode == "rag-full" else "vector"
                 result = rag.answer_rag(message, history=history,
+                                        task_facts=task_facts,
                                         mode=retrieval_mode)
                 reply = result["answer"]
                 remember_turn("user", message)
@@ -1622,6 +2154,7 @@ def api_chat():
                     "history_turns": len(history) // 2,
                     "dialog_rewritten_question": result["dialog_rewritten_from"],
                     "dialog_question": result["dialog_question"],
+                    "task_facts": task_facts or None,
                     "sources": result["sources"],
                     "quotes": result["quotes"],
                     "quote_stats": result["quote_stats"],
@@ -1637,7 +2170,8 @@ def api_chat():
                     "error": None,
                     "model": MODEL,
                 })
-            reply = rag.answer_plain(message, history=history)
+            reply = rag.answer_plain(message, history=history,
+                                     task_facts=task_facts)
             remember_turn("user", message)
             remember_turn("assistant", reply)
             return jsonify({
@@ -1645,6 +2179,7 @@ def api_chat():
                 "mode": "plain",
                 "session_id": session_id or None,
                 "history_turns": len(history) // 2,
+                "task_facts": task_facts or None,
                 "tool_calls_used": 0,
                 "steps": 1,
                 "requests": [],
@@ -1653,7 +2188,7 @@ def api_chat():
                 "model": MODEL,
             })
         agent = Agent()
-        result = agent.ask(message, history=history)
+        result = agent.ask(message, history=history, task_facts=task_facts)
         remember_turn("user", message)
         remember_turn("assistant", result["reply"])
         return jsonify({
@@ -1661,6 +2196,7 @@ def api_chat():
             "mode": "agent",
             "session_id": session_id or None,
             "history_turns": len(history) // 2,
+            "task_facts": task_facts or None,
             "tool_calls_used": result["tool_calls_used"],
             "steps": result["steps"],
             "requests": result.get("requests", []),
@@ -1680,18 +2216,100 @@ def api_session_get(session_id: str):
     history = memory.load_history(session_id)
     if not history and not memory._session_path(session_id):
         return jsonify({"error": "некорректный id сессии"}), 400
-    return jsonify({"session_id": session_id, "history": history})
+    return jsonify({"session_id": session_id, "history": history,
+                    "task_facts": memory.load_task_facts(session_id) or None})
 
 
 @app.route("/api/session/<session_id>", methods=["DELETE"])
 def api_session_delete(session_id: str):
-    """Сброс памяти диалога (кнопка «Новый диалог»)."""
-    from . import memory
+    """Сброс памяти диалога (кнопка «Новый диалог»).
+
+    Конец задачи: краткосрочная память очищается, а ttl-факты долговременной
+    памяти («до конца задачи») удаляются; записи latest/append остаются.
+    """
+    from . import ltm, memory
 
     if not memory._session_path(session_id):
         return jsonify({"error": "некорректный id сессии"}), 400
     memory.clear_history(session_id)
-    return jsonify({"session_id": session_id, "history": []})
+    ttl_removed = ltm.purge_ttl()
+    return jsonify({"session_id": session_id, "history": [],
+                    "ltm_ttl_removed": ttl_removed})
+
+
+# ----------------------------------------------------------------- LTM роуты
+
+@app.route("/api/ltm", methods=["GET"])
+def api_ltm_get():
+    """Долговременная память: записи + журнал изменений (панель «Память сессии»)."""
+    from . import ltm
+
+    return jsonify({"entries": ltm.list_entries(), "journal": ltm.list_journal(30)})
+
+
+@app.route("/api/ltm/upsert", methods=["POST"])
+def api_ltm_upsert():
+    """Записать/обновить факт LTM (форма в панели; повторная запись обновляет)."""
+    from . import ltm
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        entry_id, action = ltm.upsert(
+            payload.get("category") or "", payload.get("key") or "",
+            payload.get("value") or "",
+            policy=payload.get("policy") or None,
+            source=payload.get("source") or "manual",
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"id": entry_id, "action": action})
+
+
+@app.route("/api/ltm/delete", methods=["POST"])
+def api_ltm_delete():
+    """Удалить запись LTM по id (кнопка ✕)."""
+    from . import ltm
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        entry_id = int(payload.get("id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "некорректный id"}), 400
+    if not ltm.delete_entry(entry_id):
+        return jsonify({"error": "запись не найдена"}), 404
+    return jsonify({"deleted": entry_id})
+
+
+@app.route("/api/ltm/clear", methods=["POST"])
+def api_ltm_clear():
+    """Полная очистка долговременной памяти (кнопка «Очистить LTM»)."""
+    from . import ltm
+
+    return jsonify({"removed": ltm.clear()})
+
+
+@app.route("/api/ltm/promote", methods=["POST"])
+def api_ltm_promote():
+    """Перенести факты задачи (WM) в долговременную память.
+
+    payload: {session_id, keys?: [...], remove?: bool} — keys пуст/None:
+    переносятся все факты; remove=true: перенесённые удаляются из WM сессии.
+    """
+    from . import ltm, memory
+
+    payload = request.get_json(silent=True) or {}
+    session_id = payload.get("session_id") or ""
+    if not memory._session_path(session_id):
+        return jsonify({"error": "некорректный id сессии"}), 400
+    facts = memory.load_task_facts(session_id) or {}
+    keys = payload.get("keys") or None
+    moved = ltm.promote(facts, keys=keys)
+    removed = 0
+    if payload.get("remove") and moved:
+        remaining = {k: v for k, v in facts.items() if k not in moved}
+        memory.set_session_task_facts(session_id, remaining)
+        removed = len(moved)
+    return jsonify({"moved": moved, "removed_from_wm": removed})
 
 
 @app.route("/api/rag/eval", methods=["GET"])
@@ -1776,14 +2394,51 @@ def api_rag_memory_latest():
 
 @app.route("/api/rag/memory", methods=["POST"])
 def api_rag_memory_run():
-    """Прогнать 5 диалогов с неполными follow-up вопросами (пара минут)."""
-    from . import eval_memory
+    """Запустить прогон 5 диалогов в фоне; прогресс — GET /api/rag/memory/progress."""
+    with _eval_progress_lock:
+        state = _eval_progress["memory"]
+        if state["running"]:
+            return jsonify({"error": "прогон уже выполняется"}), 409
+        state.update({"running": True, "done": False, "text": "Старт прогона…",
+                      "current": 0, "total": 0, "error": None})
+    threading.Thread(target=_run_memory_eval_bg, daemon=True).start()
+    return jsonify({"started": True})
 
-    try:
-        report = eval_memory.run_eval()
-    except Exception as exc:
-        return jsonify({"error": f"прогон не удался: {exc}"}), 500
+
+@app.route("/api/rag/memory/progress", methods=["GET"])
+def api_rag_memory_progress():
+    """Текущий шаг фонового прогона памяти диалога (бар в панели)."""
+    return jsonify(_eval_progress_get("memory"))
+
+
+@app.route("/api/rag/memory/long", methods=["GET"])
+def api_rag_memory_long_latest():
+    """Последний отчёт длинных сценариев (rag_memory_long_latest.json)."""
+    from . import eval_memory_long
+
+    report = eval_memory_long.load_latest_report()
+    if report is None:
+        return jsonify({"error": "длинные сценарии ещё не прогонялись"}), 404
     return jsonify(report)
+
+
+@app.route("/api/rag/memory/long", methods=["POST"])
+def api_rag_memory_long_run():
+    """Запустить 2 длинных сценария в фоне; прогресс — GET /api/rag/memory/long/progress."""
+    with _eval_progress_lock:
+        state = _eval_progress["memory_long"]
+        if state["running"]:
+            return jsonify({"error": "прогон уже выполняется"}), 409
+        state.update({"running": True, "done": False, "text": "Старт прогона…",
+                      "current": 0, "total": 0, "error": None})
+    threading.Thread(target=_run_memory_long_eval_bg, daemon=True).start()
+    return jsonify({"started": True})
+
+
+@app.route("/api/rag/memory/long/progress", methods=["GET"])
+def api_rag_memory_long_progress():
+    """Текущий шаг фонового прогона длинных сценариев (бар в панели)."""
+    return jsonify(_eval_progress_get("memory_long"))
 
 
 @app.route("/api/docs")
