@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>RAG-чат · локальный индекс task-21</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23059669'/><path d='M6 8h12M6 12h12M6 16h8' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="main">
+<header>
+  <div class="hdr-top">
+    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+    <h1>RAG по локальному корпусу · индекс task-21</h1>
+  </div>
+  <nav class="navbar">
+    <span class="hdr-btn" style="cursor:default" title="Состояние локального сервиса Ollama">
+      <span class="dot" id="ollama-dot"></span><span id="ollama-text">Ollama</span>
+    </span>
+    <button id="start-btn" class="hdr-btn" type="button" style="display:none"
+            title="Поднять локальный сервис Ollama">▶ Запустить Ollama</button>
+    <select id="model-select" class="hdr-btn" title="Модель генерации"></select>
+    <select id="strategy-select" class="hdr-btn" title="Стратегия контекста"></select>
+    <select id="ctx-select" class="hdr-btn" title="Размер окна модели (num_ctx)">
+      <option value="4096">ctx 4096</option>
+      <option value="8192">ctx 8192</option>
+    </select>
+    <button id="tab-chat" class="hdr-btn tab-btn active" type="button">Чат</button>
+    <button id="tab-report" class="hdr-btn tab-btn" type="button">Отчёт</button>
+    <button id="docs-btn" class="hdr-btn" type="button"
+            title="Пайплайн индексации: корпус, чанки, эмбеддинги, сравнение стратегий нарезки">
+      <span class="dot" id="docs-dot"></span>Индекс
+    </button>
+  </nav>
+</header>
+
+<div id="chat">
+  <div class="hero" id="hero">
+    <h2>Вопросы по инвестициям — ответы из локального корпуса</h2>
+    <p>Поиск по индексу task-21, генерация <b>локально в Ollama</b> (или облако GPUStack).
+       Ответ — строгий JSON с источниками и цитатами; цитаты проверяются по контексту,
+       провалившиеся попытки видны в истории ответа.</p>
+  </div>
+</div>
+
+<div id="report"><div class="bwrap" id="report-body"></div></div>
+
+<form id="ask-form">
+  <input id="msg" autocomplete="off" placeholder="Спросите что-нибудь по корпусу…">
+  <button id="send" type="submit">Спросить</button>
+</form>
+</div>
+
+<div id="docs-overlay" class="overlay">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Индекс документов</h2>
+      <span class="docs-subtitle">collect → chunk → embed → save</span>
+      <button id="docs-close" class="panel-close" type="button">✕</button>
+    </div>
+    <div id="docs-stale"></div>
+    <div class="docs-toolbar">
+      <div class="docs-row">
+        <input id="docs-query" type="text" autocomplete="off" placeholder="Проверить, что найдёт поиск…">
+        <select id="docs-strategy" title="По какому индексу искать">
+          <option value="structural">structural (по структуре)</option>
+          <option value="fixed">fixed (фикс. размер)</option>
+        </select>
+        <button id="docs-search" class="docs-btn primary" type="button">Найти</button>
+      </div>
+      <div class="docs-row">
+        <label class="docs-file-label">
+          <input id="docs-file" type="file" multiple
+                 accept=".py,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.yaml,.yml,.toml,.html,.xml,.sql,.log,.sh,.bat,.ps1,.js,.jsx,.ts,.tsx,.css,.env,.example">
+          <span class="docs-btn" id="docs-file-btn">Выбрать файлы…</span>
+        </label>
+        <button id="docs-upload" class="docs-btn" type="button">Загрузить в корпус</button>
+        <span id="docs-file-names"></span>
+        <span class="docs-hint">текстовые файлы до 3 МБ: .py .md .txt .csv .json …</span>
+      </div>
+      <div class="docs-row">
+        <button id="docs-rebuild" class="docs-btn" type="button">Пересобрать индекс</button>
+        <button id="docs-clear" class="docs-btn danger" type="button">Сбросить</button>
+        <span class="docs-hint">«Пересобрать» — собрать индекс из текущих data/uploads/;
+          «Сбросить» — удалить все загруженные файлы и собрать пустой индекс</span>
+      </div>
+    </div>
+    <div id="docs-stats" class="docs-stats"></div>
+    <div id="docs-uploads" class="docs-section"></div>
+    <div id="docs-compare" class="docs-section"></div>
+    <div id="docs-results" class="docs-section"></div>
+    <p class="docs-note">Пайплайн в <code>indexer.py</code>: collect → chunk (фикс. 1000 симв. /
+      по структуре: Python def/class по AST, Markdown по заголовкам) → hash n-gram эмбеддинги
+      512 мер → <code>data/index/</code>. Поиск — косинусная близость эмбеддинга запроса к чанкам;
+      жёлтые метки на карточках — флаги качества нарезки (обрыв предложения/функции/списка,
+      потеря контекста). Тот же индекс использует RAG-чат.</p>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
