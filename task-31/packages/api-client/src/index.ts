@@ -64,7 +64,9 @@ export class ApiClient {
     if (!this.baseUrl) {
       throw new Error("ApiClient: baseUrl must not be empty");
     }
-    this.fetchImpl = config.fetchImpl ?? globalThis.fetch;
+    // Native fetch must be invoked with the global object as `this`
+    // ("Illegal invocation" otherwise, e.g. in browsers).
+    this.fetchImpl = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
     if (typeof this.fetchImpl !== "function") {
       throw new Error("ApiClient: fetch is not available in this environment");
     }

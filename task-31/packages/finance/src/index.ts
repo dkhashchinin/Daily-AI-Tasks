@@ -104,6 +104,8 @@ export function calculatePositionMetrics(
       assetType: position.assetType,
       sector: position.sector,
       quantity: position.quantity,
+      averagePrice: position.averagePrice,
+      currentPrice: position.currentPrice,
       marketValue,
       investedValue,
       profitOrLoss,

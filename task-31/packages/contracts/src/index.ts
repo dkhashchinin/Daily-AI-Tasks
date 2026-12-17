@@ -90,6 +90,8 @@ export const PositionMetricsSchema = z.object({
   assetType: AssetTypeSchema,
   sector: z.string().nullable(),
   quantity: z.number(),
+  averagePrice: MoneySchema,
+  currentPrice: MoneySchema,
   marketValue: MoneySchema,
   investedValue: MoneySchema,
   profitOrLoss: MoneySchema,
