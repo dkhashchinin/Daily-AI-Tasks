@@ -6,11 +6,6 @@ const rubFormatter = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 2,
 });
 
-const signedFormatter = new Intl.NumberFormat("ru-RU", {
-  maximumFractionDigits: 2,
-  minimumFractionDigits: 2,
-});
-
 const percentFormatter = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 2,
   minimumFractionDigits: 2,

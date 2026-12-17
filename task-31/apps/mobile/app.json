@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "InvestAI",
+    "slug": "investai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b1220",
+    "assetBundlePatterns": ["**/*"],
+    "android": {
+      "package": "ru.investai.app",
+      "label": "InvestAI",
+      "adaptiveIcon": {
+        "backgroundColor": "#0b1220"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "ru.investai.app",
+      "supportsTablet": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "00000000-0000-0000-0000-000000000000"
+      }
+    }
+  }
+}

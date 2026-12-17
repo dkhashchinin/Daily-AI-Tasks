@@ -31,7 +31,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
   }
 
   async completeAnalysis(input: AiAnalysisInput): Promise<AiCompletion> {
-    const { AI_BASE_URL, AI_API_KEY, AI_MODEL, AI_TIMEOUT_MS, AI_MAX_OUTPUT_TOKENS } = this.config.env;
+    const { AI_BASE_URL, AI_API_KEY, AI_MODEL, AI_MAX_OUTPUT_TOKENS } = this.config.env;
     if (!AI_BASE_URL || !AI_API_KEY || !AI_MODEL) {
       throw new AiError("AI_NOT_CONFIGURED", "AI provider is not configured");
     }
