@@ -33,6 +33,9 @@
 | Веб-интерфейс на http://77.95.201.172 (браузер) | ✅ live-портфель, распределения, таблица позиций, бейдж «Режим данных: live» |
 | AI-роут на проде (**реальная модель**) | ✅ `POST /api/v1/ai/portfolio-analysis` через провайдер AI Tunnel (`https://api.aitunnel.ru/v1`, модель `gpt-5.4-mini`): ~5 с, ~2600 токенов, JSON-режим `response_format: json_object` |
 | AI-анализ в веб-интерфейсе (браузер, прод) | ✅ кнопка «Проанализировать портфель» → обзор, сильные стороны, риски, концентрация, «на что обратить внимание», ограничения; суммы в рублях корректны |
+| **Перезапуск сервера — стек поднимается сам** | ✅ ребут-тест: `systemctl reboot` → через ~1 мин все 3 контейнера Up (healthy), health ok/live, web 200 (`restart: unless-stopped` + docker enabled) |
+| **Push → автодеплой без ручных действий** | ✅ pull-to-deploy на VPS: systemd-таймер (`investai-deploy.timer`, каждые 2 мин) сам подтягивает master, пересобирает и поднимает стек при изменениях `task-31/**`; проверено серией реальных пушей (7663d34 → acf714d задеплоен таймером/скриптом, health ok) |
+| **Мобильное приложение компилируется с прод-API** | ✅ `expo export --platform android` (Hermes-бандл 2.03 МБ) с `EXPO_PUBLIC_API_URL=http://77.95.201.172`; тот же api-client и тот же endpoint `/ai/portfolio-analysis`, что и в вебе |
 
 Особенность среды: и локальная машина, и VPS работают через сеть, где TLS-цепочка
 T-Invest подписана российским национальным ЦС (Russian Trusted Root/Sub CA),
@@ -50,10 +53,13 @@ T-Invest подписана российским национальным ЦС (
 - **TInvest-провайдер** — верифицирован на живом API (см. прод-секции выше).
 - **`scripts/smoke.sh`** — не запускался на Windows-машине (нет bash/WSL);
   на прод-сервере выполнялись эквивалентные проверки через curl (health/portfolio/web/AI/валидация).
-- **GitHub Actions workflows** — синтаксис подготовлен, но репозиторий не привязан
-  к удалённому GitHub с раннерами; прогон CI возможен после push.
-- **EAS-сборка APK** — не выполнялась: нужен `EXPO_TOKEN`. Готовы `eas.json`
-  (профиль preview → APK) и workflow `mobile-android.yml`.
+- **GitHub Actions workflows** — синтаксис готов (deploy.yml: push в master +
+  paths `task-31/**`; SSH-деплой), но секреты `VPS_HOST`/`VPS_USER`/`VPS_SSH_KEY`
+  в репозитории не настроены, поэтому CI-путь не прогонялся — работает
+  pull-to-deploy на VPS (см. таблицу выше).
+- **EAS-сборка APK** — не выполнялась: нужен `EXPO_TOKEN`; локально нет
+  Android SDK/JDK 17. Компиляция бандла проверена `expo export` (см. выше),
+  workflow `mobile-android.yml` готов.
 
 ## Найденные и исправленные в процессе проблемы
 

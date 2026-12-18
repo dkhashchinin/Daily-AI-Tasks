@@ -1,58 +1,82 @@
 # Развёртывание на VPS
 
 Целевая схема: VPS с Docker → docker compose → Caddy (80/443) → api + web.
-Один VPS, один docker-compose-стек, деплой по SSH из GitHub Actions или вручную.
+Один VPS, один docker-compose-стек. Основной способ развёртывания —
+**pull-to-deploy на самом сервере**: systemd-таймер раз в 2 минуты проверяет
+GitHub, и если `task-31` в `master` изменился — сам собирает и поднимает стек.
+Обычный `git push` в основную ветку доезжает до VPS без ручных действий.
+Альтернатива — GitHub Actions по SSH (нужны секреты репозитория).
 
 ## 1. Подготовка сервера (один раз)
 
 ```bash
-ssh deploy@<VPS_HOST>
-git clone <repo-url> /opt/investai   # или rsync каталог task-31
-cd /opt/investai
-bash scripts/bootstrap-vps.sh
+ssh root@<VPS_HOST>
+git clone https://github.com/dkhashchinin/Daily-AI-Tasks.git /opt/daily-ai-tasks
+cd /opt/daily-ai-tasks/task-31
+bash scripts/bootstrap-vps.sh          # docker, swap, RU CA, шаблон .env
+$EDITOR .env                           # секреты (см. ниже)
+echo 'COMPOSE_PROJECT_NAME=investai' >> .env
+bash scripts/ensure-certs.sh           # бандл RU CA для NODE_EXTRA_CA_CERTS
+docker compose build && docker compose up -d
+bash scripts/install-vps-deploy-timer.sh   # автодеплой каждые 2 минуты
 ```
 
-`bootstrap-vps.sh` ставит Docker + compose-плагин, создаёт `/opt/investai/.env`
-по шаблону и открывает 80/443 в ufw. После этого отредактируйте `.env`:
+`bootstrap-vps.sh` ставит Docker + compose-плагин, создаёт swap и открывает
+80/443 в ufw. Шаблон `.env` на сервере — `task-31/.env`:
 
 ```ini
-DOMAIN=investai.example.com     # без https:// — Caddy сам получит сертификат
-ACME_EMAIL=you@example.com
-AI_BASE_URL=https://api.openai.com/v1
+DOMAIN=                       # пусто → Caddy слушает :80 по IP
+ACME_EMAIL=
+AI_BASE_URL=https://api.aitunnel.ru/v1
 AI_API_KEY=sk-...
-AI_MODEL=gpt-4o-mini
-BROKER_MODE=mock                # или tinvest + T_INVEST_TOKEN
+AI_MODEL=gpt-5.4-mini
+BROKER_MODE=live              # mock | sandbox | live
+T_INVEST_TOKEN=t....
+COMPOSE_PROJECT_NAME=investai
 ```
 
-Перелогиньтесь (чтобы docker попал в группу) и проверьте: `docker compose version`.
+Секреты живут только в `/opt/daily-ai-tasks/task-31/.env` (chmod 600) и в
+секретах GitHub — в репозитории их нет.
 
-## 2. Запуск
+## 2. Pull-to-deploy (основной способ)
+
+`scripts/vps-pull-deploy.sh` (запускается таймером каждые 2 минуты):
+
+1. `git fetch origin master`;
+2. если `task-31/` не менялся — только fast-forward репозитория;
+3. если менялся — checkout, `ensure-certs.sh`, `docker compose build`,
+   `up -d`, healthcheck-цикл до 150 с;
+4. если HEAD совпадает с origin, но стек нездоров — пересобирает и поднимает
+   стек заново (самовосстановление после сбоя/ручного `compose down`).
+
+Логи: `journalctl -u investai-deploy.service -f`. Одиночный прогон:
 
 ```bash
-cd /opt/investai
-docker compose build
-docker compose up -d
-curl http://127.0.0.1/api/v1/health   # {"status":"ok",...}
-bash scripts/smoke.sh                 # со стороны сервера/локально
+bash scripts/vps-pull-deploy.sh
 ```
 
-## 3. Деплой из CI (GitHub Actions)
+## 3. Деплой из CI (GitHub Actions) — альтернатива
 
-Workflow `.github/workflows/deploy.yml` запускается вручную
-(workflow_dispatch, подтвердите вводом `DEPLOY`) и требует секретов репозитория:
+`.github/workflows/deploy.yml` триггерится на push в `master` (paths
+`task-31/**`) и деплоит по SSH (appleboy/ssh-action): `git fetch` на сервере,
+`checkout $SHA`, `compose build/up`, healthcheck. Требует секретов репозитория:
 
-| Секрет | Значение |
-|---|---|
-| `VPS_HOST` | IP/адрес сервера |
-| `VPS_USER` | SSH-пользователь с правами на docker |
-| `VPS_SSH_KEY` | приватный SSH-ключ |
+- `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`
+  (Settings → Secrets and variables → Actions).
 
-Workflow делает: `git fetch` → `checkout <SHA>` → `docker compose build` →
-`up -d` → цикл healthcheck до 150 сек; при неудаче печатает логи.
+Без настроенных секретов прогон завершится ошибкой аутентификации — в этом
+случае работает pull-to-deploy из раздела 2.
 
-Ручной вариант с той же логикой: `VPS_HOST=... VPS_USER=... bash scripts/deploy.sh`.
+## 4. Перезапуск сервера
 
-## 4. Что важно знать
+Все сервисы в compose имеют `restart: unless-stopped`, а Docker включён в
+автозагрузку (`systemctl is-enabled docker` → enabled): после перезагрузки VPS
+стек поднимается сам (проверено ребут-тестом). Таймер автодеплоя тоже
+поднимается (`OnBootSec=90`).
+
+Ручной SSH-вариант с той же логикой: `VPS_HOST=... VPS_USER=... bash scripts/deploy.sh`.
+
+## 5. Что важно знать
 
 - **HTTPS**: при заданном `DOMAIN` Caddy сам получает сертификат Let's Encrypt.
   Порт 80 должен быть доступен извне (ACME HTTP-01 challenge).
@@ -63,9 +87,12 @@ Workflow делает: `git fetch` → `checkout <SHA>` → `docker compose buil
   Caddy для TLS-сертификатов).
 - **Rate-limit**: in-memory в api-контейнере; при рестарте счётчики сбрасываются.
 
-## 5. Известные ограничения
+## 6. Известные ограничения
 
 - Никаких секретов в репозитории; всё через `.env` на сервере / secrets в CI.
 - Смоук-скрипт требует bash (на сервере/CI есть, на Windows-машине разработки — нет).
 - AI-провайдер должен быть совместим с OpenAI `/chat/completions`
-  (проверено с mock-заглушкой; боевой вызов — см. docs/verification.md).
+  (проверен с AI Tunnel, модель gpt-5.4-mini — см. docs/verification.md).
+- Pull-to-deploy опрашивает GitHub раз в 2 минуты: задержка деплоя ≤ ~2.5 мин.
+- Общий репозиторий публичный: секреты туда не попадают никогда
+  (`.env`, `infra/certs/` — в .gitignore).
