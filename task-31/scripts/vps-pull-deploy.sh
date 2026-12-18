@@ -61,9 +61,31 @@ if ! git diff --name-only "$cur_sha" "$new_sha" | grep -q '^task-31/'; then
   exit 0
 fi
 
+# Rebuilding images takes far more RAM than this VPS has; do it only when the
+# api/web/package sources actually changed. Mobile/docs/scripts changes just
+# need a container restart.
+deploy_files="$(git diff --name-only "$cur_sha" "$new_sha" | grep '^task-31/' || true)"
+needs_build="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/(api|web)/|packages/|docker-compose\.yml|Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|infra/)' || true)"
+
 echo "deploying $(git rev-parse --short "$new_sha") (was $(git rev-parse --short "$cur_sha"))..."
 git checkout -q -B "$BRANCH" "$new_sha"
 cd "$APP_DIR"
+
+if [ -z "$needs_build" ]; then
+  echo "no image-relevant changes; restarting containers only"
+  docker compose up -d --remove-orphans
+  for i in $(seq 1 24); do
+    if curl -fsS http://127.0.0.1/api/v1/health >/dev/null; then
+      echo "deploy OK (no rebuild): $(git rev-parse --short HEAD)"
+      exit 0
+    fi
+    echo "waiting for healthcheck ($i/24)..."
+    sleep 5
+  done
+  echo "healthcheck failed after restart"
+  docker compose logs --tail 40
+  exit 1
+fi
 
 bash scripts/ensure-certs.sh
 docker compose build 2>&1 | tail -n 3
