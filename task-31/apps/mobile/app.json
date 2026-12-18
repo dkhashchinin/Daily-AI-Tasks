@@ -6,7 +6,9 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0b1220",
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "android": {
       "package": "ru.investai.app",
       "label": "InvestAI",
@@ -20,8 +22,9 @@
     },
     "extra": {
       "eas": {
-        "projectId": "00000000-0000-0000-0000-000000000000"
+        "projectId": "521aeca5-952f-4548-87ef-c50cfb51f3c8"
       }
-    }
+    },
+    "owner": "dkhashchinin"
   }
 }

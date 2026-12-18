@@ -52,3 +52,6 @@ Thumbs.db
 infra/docker/*.env
 # CA bundles are generated on the target host (scripts/bootstrap-vps.sh), not committed
 infra/certs/
+
+# APK artifacts
+*.apk

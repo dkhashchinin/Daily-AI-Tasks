@@ -10,7 +10,7 @@
       },
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-YOUR-DOMAIN"
+        "EXPO_PUBLIC_API_URL": "http://77.95.201.172"
       }
     },
     "production": {

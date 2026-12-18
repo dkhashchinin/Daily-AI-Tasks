@@ -19,20 +19,27 @@ pnpm --filter @investai/mobile start   # Metro; эмулятор/устройс�
 Проверки без эмулятора: `pnpm --filter @investai/mobile typecheck` и `test`
 (валидация app.json/eas.json).
 
-## Сборка APK через EAS
+## Сборка APK через EAS (выполнено, проверено)
 
-1. Аккаунт Expo: `npx eas login` (или `EXPO_TOKEN` в CI).
-2. Профили в `apps/mobile/eas.json`:
-   - `preview` — **APK** для установки напрямую (`buildType: apk`);
+1. Аккаунт Expo: `npx eas login` (или `EXPO_TOKEN` в CI/локально).
+2. Проект привязан к EAS: `@dkhashchinin/investai`
+   (https://expo.dev/accounts/dkhashchinin/projects/investai), projectId
+   зашит в `apps/mobile/app.json` → `extra.eas.projectId`.
+3. Профили в `apps/mobile/eas.json`:
+   - `preview` — **APK** для установки напрямую (`buildType: apk`),
+     `EXPO_PUBLIC_API_URL=http://77.95.201.172` (прод-API);
    - `production` — app-bundle для Google Play.
-3. В `eas.json` замените `EXPO_PUBLIC_API_URL` на публичный адрес вашего API
-   (по умолчанию стоит плейсхолдер `https://REPLACE-WITH-YOUR-DOMAIN`).
-4. Сборка:
+4. Сборка (токен нужен с правами владельца проекта):
    ```bash
    cd apps/mobile
-   eas build --platform android --profile preview
+   set EXPO_TOKEN=<токен>
+   npx eas-cli build -p android --profile preview --non-interactive --no-wait
+   npx eas-cli build:list --platform android --limit 1 --json   # статус/artifacts.buildUrl
    ```
-   Готовый APK появится в EAS UI и/или придёт ссылкой.
+   Фактический результат 2026-12-18: сборка FINISHED, APK 54 МБ
+   (`investai-preview.apk` в корне task-31, в git не хранится — `*.apk`
+   в .gitignore). Установка: передать файл на телефон и открыть
+   (разрешить установку из неизвестных источников).
 
 ## Сборка APK из GitHub Actions
 
@@ -53,6 +60,7 @@ Workflow `.github/workflows/mobile-android.yml`:
 ## Что не сделано (честно)
 
 - iOS-сборка и публикация в сторы — вне рамок задачи.
-- EAS-сборка не выполнялась в этой среде: нет `EXPO_TOKEN`. Конфигурация
-  (`eas.json`, workflow) готова и провалидирована локально, но сам APK
-  должен собрать CI/EAS — см. docs/verification.md.
+- Прогон запроса на реальном телефоне требует установки APK вручную
+  (автотестов на устройстве нет); сетевой слой идентичен вебу — тот же
+  api-client, тот же контракт, проверено компиляцией Hermes-бандла
+  (docs/verification.md).
