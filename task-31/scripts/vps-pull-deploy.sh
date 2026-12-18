@@ -19,8 +19,11 @@ new_sha="$(git rev-parse "origin/$BRANCH")"
 cur_sha="$(git rev-parse HEAD)"
 
 if [ "$new_sha" = "$cur_sha" ]; then
-  echo "up-to-date: $(git rev-parse --short HEAD)"
-  exit 0
+  if curl -fsS http://127.0.0.1/api/v1/health >/dev/null 2>&1; then
+    echo "up-to-date and healthy: $(git rev-parse --short HEAD)"
+    exit 0
+  fi
+  echo "repo is up-to-date but the stack is unhealthy; redeploying $(git rev-parse --short HEAD)..."
 fi
 
 if ! git diff --name-only "$cur_sha" "$new_sha" | grep -q '^task-31/'; then
