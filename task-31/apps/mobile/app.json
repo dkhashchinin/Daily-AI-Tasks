@@ -26,6 +26,16 @@
         "projectId": "521aeca5-952f-4548-87ef-c50cfb51f3c8"
       }
     },
-    "owner": "dkhashchinin"
+    "owner": "dkhashchinin",
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
   }
 }
