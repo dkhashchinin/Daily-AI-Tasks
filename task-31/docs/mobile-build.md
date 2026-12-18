@@ -57,6 +57,21 @@ Workflow `.github/workflows/mobile-android.yml`:
   (запустите API с `--host`: Metro и dev-сервер это умеют, NestJS слушает 0.0.0.0
   по умолчанию).
 
+## Cleartext HTTP (важно)
+
+Прод-API работает по `http://` (нет домена), а Android 9+ блокирует cleartext
+по умолчанию. Поле `android.usesCleartextTraffic` в app.json SDK 54 **не**
+применяет (проверено: в APK атрибут отсутствовал), нужен официальный плагин:
+
+```json
+"plugins": [["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]]
+```
+
+Проверка результата: распаковать APK и убедиться, что в
+`AndroidManifest.xml` (UTF-16LE) есть `usesCleartextTraffic` и
+`android.permission.INTERNET`, а в `assets/index.android.bundle` — адрес
+API. При переходе на HTTPS (домен) плагин-настройку можно убрать.
+
 ## Что не сделано (честно)
 
 - iOS-сборка и публикация в сторы — вне рамок задачи.
