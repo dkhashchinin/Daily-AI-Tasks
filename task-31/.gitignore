@@ -50,3 +50,5 @@ Thumbs.db
 
 # docker
 infra/docker/*.env
+# CA bundles are generated on the target host (scripts/bootstrap-vps.sh), not committed
+infra/certs/

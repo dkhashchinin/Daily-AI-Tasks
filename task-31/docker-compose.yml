@@ -17,6 +17,12 @@ services:
       - T_INVEST_API_BASE_URL=${T_INVEST_API_BASE_URL:-https://api-invest.tinkoff.ru/open-api}
       - AI_RATE_LIMIT_MAX=${AI_RATE_LIMIT_MAX:-10}
       - AI_RATE_LIMIT_WINDOW_MS=${AI_RATE_LIMIT_WINDOW_MS:-60000}
+      # Trust the Russian national CA (used by T-Invest API) inside Node.
+      # scripts/bootstrap-vps.sh downloads it into infra/certs/ on the host;
+      # set RU_CA_BUNDLE=false in .env to disable.
+      - NODE_EXTRA_CA_CERTS=${RU_CA_BUNDLE:-/ru-ca/russian-ca.crt}
+    volumes:
+      - ./infra/certs/russian-ca.crt:/ru-ca/russian-ca.crt:ro
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:3000/api/v1/health"]

@@ -120,7 +120,7 @@ export class TInvestPortfolioProvider implements PortfolioProvider {
       const response = await this.fetchImpl(
         this.config,
         T_INVEST_PATHS.instrument,
-        { idType: "INSTRUMENT_ID", id: instrumentId },
+        { idType: "INSTRUMENT_ID_TYPE_UID", id: instrumentId },
         GetInstrumentByResponseSchema.parse,
       );
       const instrument = response.instrument;

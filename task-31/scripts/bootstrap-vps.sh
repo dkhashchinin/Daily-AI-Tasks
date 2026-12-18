@@ -20,6 +20,26 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 sudo usermod -aG docker "$USER" || true
 
+echo "==> Adding swap (docker builds need more than small VPS instances have)"
+if [ ! -f /swapfile ]; then
+  sudo fallocate -l 2G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile >/dev/null
+  sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
+fi
+
+echo "==> Trusting the Russian national CA (T-Invest API uses it)"
+if [ ! -f infra/certs/russian-ca.crt ]; then
+  sudo mkdir -p infra/certs
+  curl -fsSLk https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o /tmp/ru-root.crt
+  curl -fsSLk https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o /tmp/ru-sub.crt
+  cat /tmp/ru-root.crt /tmp/ru-sub.crt > infra/certs/russian-ca.crt
+  rm -f /tmp/ru-root.crt /tmp/ru-sub.crt
+fi
+sudo cp infra/certs/russian-ca.crt /usr/local/share/ca-certificates/russian-ca.crt
+sudo update-ca-certificates
+
 echo "==> Preparing /opt/investai"
 sudo mkdir -p /opt/investai
 sudo chown "$USER":"$USER" /opt/investai
@@ -37,10 +57,10 @@ AI_API_KEY=
 AI_MODEL=
 AI_TIMEOUT_MS=45000
 AI_MAX_OUTPUT_TOKENS=2000
-# Broker data source: mock | tinvest
+# Broker data source: mock | sandbox | live
 BROKER_MODE=mock
 T_INVEST_TOKEN=
-T_INVEST_API_BASE_URL=https://api-invest.tinkoff.ru/open-api
+T_INVEST_API_BASE_URL=https://invest-public-api.tinkoff.ru/rest/
 AI_RATE_LIMIT_MAX=10
 AI_RATE_LIMIT_WINDOW_MS=60000
 EOF

@@ -10,11 +10,10 @@ import { ConfigService } from "../../config/config.service";
  * Only two read operations are implemented: accounts and portfolio snapshot,
  * plus instrument metadata lookup. No trading operations.
  *
- * NOTE: this integration could NOT be verified against the real API because
- * no broker token was available during development; the request/response
- * shapes follow the official docs and are covered by tests with a mocked
- * HTTP transport. Re-verify against the official docs before enabling
- * BROKER_MODE=sandbox|live.
+ * NOTE: verified against the real T-Invest API (2026-12): the REST mirror base
+ * is https://invest-public-api.tinkoff.ru/rest/, GetInstrumentBy requires
+ * idType=INSTRUMENT_ID_TYPE_UID. If the T-Invest API is unreachable (network
+ * / certificate issues), positions fall back to instrument UIDs as names.
  */
 
 export const T_INVEST_PATHS = {

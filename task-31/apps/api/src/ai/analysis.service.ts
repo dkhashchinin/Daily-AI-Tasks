@@ -46,23 +46,66 @@ export class AiAnalysisService {
     const resolvedQuestion = question?.trim() || DEFAULT_ANALYSIS_QUESTION;
     const portfolioResponse = await this.portfolioService.getPortfolioResponse();
 
+    /**
+     * The model receives money in WHOLE currency units (rubles), never in
+     * integer minor units (kopecks) — otherwise it misreads amounts by 100x.
+     */
+    const money = (m: { amountMinor: number; currency: string }) => ({
+      amount: m.amountMinor / 100,
+      currency: m.currency,
+    });
+    const p = portfolioResponse;
     const payload = {
       question: resolvedQuestion,
+      unitsNote:
+        "Все денежные суммы указаны в целых единицах валюты (рублях), с двумя знаками после запятой — НЕ в копейках.",
       portfolio: {
-        name: portfolioResponse.portfolio.name,
-        currency: portfolioResponse.portfolio.currency,
-        isDemo: portfolioResponse.portfolio.isDemo,
-        positions: portfolioResponse.portfolio.positions.map((p) => ({
-          ticker: p.ticker,
-          name: p.name,
-          assetType: p.assetType,
-          sector: p.sector,
-          quantity: p.quantity,
-          averagePrice: p.averagePrice,
-          currentPrice: p.currentPrice,
+        name: p.portfolio.name,
+        currency: p.portfolio.currency,
+        isDemo: p.portfolio.isDemo,
+        positions: p.portfolio.positions.map((pos) => ({
+          ticker: pos.ticker,
+          name: pos.name,
+          assetType: pos.assetType,
+          sector: pos.sector,
+          quantity: pos.quantity,
+          averagePrice: money(pos.averagePrice),
+          currentPrice: money(pos.currentPrice),
         })),
       },
-      summary: portfolioResponse.summary,
+      summary: {
+        totalValue: money(p.summary.totalValue),
+        investedValue: money(p.summary.investedValue),
+        profitOrLoss: money(p.summary.profitOrLoss),
+        profitOrLossPercent: p.summary.profitOrLossPercent,
+        positionsCount: p.summary.positionsCount,
+        largestPositionWeightPercent: p.summary.largestPositionWeightPercent,
+        top3PositionsWeightPercent: p.summary.top3PositionsWeightPercent,
+        assetAllocation: p.summary.assetAllocation.map((a) => ({
+          label: a.label,
+          weightPercent: a.weightPercent,
+          value: money(a.value),
+        })),
+        sectorAllocation: p.summary.sectorAllocation.map((a) => ({
+          label: a.label,
+          weightPercent: a.weightPercent,
+          value: money(a.value),
+        })),
+        positions: p.summary.positions.map((m) => ({
+          ticker: m.ticker,
+          name: m.name,
+          assetType: m.assetType,
+          sector: m.sector,
+          quantity: m.quantity,
+          averagePrice: money(m.averagePrice),
+          currentPrice: money(m.currentPrice),
+          marketValue: money(m.marketValue),
+          investedValue: money(m.investedValue),
+          profitOrLoss: money(m.profitOrLoss),
+          profitOrLossPercent: m.profitOrLossPercent,
+          weightPercent: m.weightPercent,
+        })),
+      },
     };
 
     const completion = await this.aiProvider.completeAnalysis({ question: resolvedQuestion, payload });
