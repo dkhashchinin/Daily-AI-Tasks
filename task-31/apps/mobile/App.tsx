@@ -49,6 +49,9 @@ function errorMessage(err: unknown, fallback: string): string {
     if (err.kind === "http" && err.status && err.status >= 400 && err.status < 500) {
       return err.message;
     }
+    if (err.kind === "network") {
+      return `${fallback} (${err.message})`;
+    }
   }
   return fallback;
 }

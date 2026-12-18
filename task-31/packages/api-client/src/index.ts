@@ -122,7 +122,8 @@ export class ApiClient {
       if (err instanceof Error && err.name === "AbortError") {
         throw new ApiError("timeout", "Сервер не ответил за отведённое время");
       }
-      throw new ApiError("network", "Не удалось связаться с сервером");
+      const cause = err instanceof Error && err.message ? `: ${err.message}` : "";
+      throw new ApiError("network", `Не удалось связаться с сервером${cause}`);
     } finally {
       clearTimeout(timeout);
     }

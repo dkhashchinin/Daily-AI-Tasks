@@ -12,6 +12,7 @@
     "android": {
       "package": "ru.investai.app",
       "label": "InvestAI",
+      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#0b1220"
       }
