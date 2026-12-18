@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "InvestAI",
+    "slug": "investai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b1220",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "android": {
+      "package": "ru.investai.app",
+      "label": "InvestAI",
+      "usesCleartextTraffic": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#0b1220"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "ru.investai.app",
+      "supportsTablet": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "521aeca5-952f-4548-87ef-c50cfb51f3c8"
+      }
+    },
+    "owner": "dkhashchinin",
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}
