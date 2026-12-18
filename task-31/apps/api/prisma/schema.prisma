@@ -1,0 +1,169 @@
+// InvestAI data model (task 2).
+//
+// Single demo user: the product has no registration. All user-owned rows are
+// scoped to the fixed DEMO_USER_ID ("00000000-0000-4000-8000-000000000001")
+// created idempotently by the seed script. See docs/architecture.md.
+//
+// The pgvector column (KnowledgeChunk.embedding) is declared as Unsupported:
+// Prisma does not model vector ops, so inserts/search go through $executeRaw /
+// $queryRaw. The column is created by the SQL migration with dimension
+// EMBEDDING_DIMENSIONS (default 1536); src/scripts/verify-db.ts fails with a
+// clear error when the column dimension does not match the environment.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id
+  displayName  String
+  createdAt    DateTime       @default(now())
+  watchlist    WatchlistItem[]
+  notes        Note[]
+  priceAlerts  PriceAlert[]
+  chatSessions ChatSession[]
+  pendingActions PendingAction[]
+}
+
+model WatchlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker    String
+  name      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, ticker])
+  @@index([userId, createdAt])
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model PriceAlert {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker         String
+  name           String
+  /// "above" | "below"
+  direction      String
+  /// Alert trigger price in minor units (kopecks for RUB).
+  priceMinor     Int
+  currency       String
+  /// "active" (no triggering engine in task 2 — creation only).
+  status         String   @default("active")
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model ChatSession {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  createdAt DateTime      @default(now())
+  messages  ChatMessage[]
+  pendingActions PendingAction[]
+
+  @@index([userId, createdAt])
+}
+
+model ChatMessage {
+  id            String      @id @default(uuid())
+  sessionId     String
+  session       ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// "user" | "assistant"
+  role          String
+  content       String      @db.Text
+  /// JSON array of AgentToolCallSummary for assistant messages.
+  toolCallsJson String?
+  createdAt     DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+model PendingAction {
+  id           String      @id @default(uuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId    String?
+  session      ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  tool         String
+  /// Tool arguments as JSON string (re-validated on confirm).
+  argsJson     String      @db.Text
+  /// Human-readable description shown on the confirmation card.
+  description  String
+  /// "pending" | "executing" | "executed" | "cancelled" | "expired" | "failed"
+  status       String      @default("pending")
+  /// Execution result as JSON (kept for idempotent re-confirm).
+  resultJson   String?
+  error        String?
+  expiresAt    DateTime
+  executedAt   DateTime?
+  createdAt    DateTime    @default(now())
+
+  @@index([userId, status])
+  @@index([sessionId])
+}
+
+model ToolCallLog {
+  id              String   @id @default(uuid())
+  toolName        String
+  /// Tool arguments as JSON string.
+  argsJson        String   @db.Text
+  ok              Boolean
+  error           String?
+  durationMs      Int
+  requestId       String
+  sessionId       String?
+  pendingActionId String?
+  createdAt       DateTime @default(now())
+
+  @@index([toolName])
+  @@index([requestId])
+  @@index([createdAt])
+}
+
+model KnowledgeDocument {
+  id          String          @id @default(uuid())
+  /// Stable slug, e.g. "my-investment-strategy".
+  slug        String          @unique
+  title       String
+  sourcePath  String
+  /// Hash of the source content at ingestion time.
+  contentHash String
+  chunkCount  Int             @default(0)
+  ingestedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  chunks      KnowledgeChunk[]
+}
+
+model KnowledgeChunk {
+  id         String             @id @default(uuid())
+  documentId String
+  document   KnowledgeDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  /// Chunk order within the document (0-based).
+  idx        Int
+  content    String             @db.Text
+  /// pgvector column; dimension fixed by migration (EMBEDDING_DIMENSIONS).
+  embedding  Unsupported("vector")?
+  createdAt  DateTime           @default(now())
+
+  @@unique([documentId, idx])
+  @@index([documentId])
+}

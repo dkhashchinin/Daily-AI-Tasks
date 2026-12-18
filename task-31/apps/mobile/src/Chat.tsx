@@ -1,0 +1,313 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { ApiError } from "@investai/api-client";
+import type { AgentActionResponse, AgentChatResponse, PendingAction } from "@investai/contracts";
+
+import { api } from "./api";
+
+const palette = {
+  background: "#0b1220",
+  card: "#111a2e",
+  border: "#1e2a45",
+  text: "#e7edf7",
+  muted: "#8fa0bd",
+  accent: "#10b981",
+  danger: "#f87171",
+  warn: "#fbbf24",
+};
+
+interface ChatEntry {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+}
+
+const QUICK_PROMPTS = [
+  "Покажи 3 самые убыточные акции портфеля",
+  "Соответствует ли мой портфель моей стратегии?",
+  "Создай заметку в дневнике",
+];
+
+export function Chat() {
+  const [entries, setEntries] = useState<ChatEntry[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      text:
+        "Здравствуйте! Я ваш AI-помощник. Могу показать портфель, найти убыточные позиции, " +
+        "ответить на вопросы о стратегии со ссылками на базу знаний, добавить актив в наблюдение, " +
+        "создать заметку или уведомление о цене. Изменяющие действия — только после вашего подтверждения.",
+    },
+  ]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastMeta, setLastMeta] = useState<AgentChatResponse | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [actionBusy, setActionBusy] = useState<"confirm" | "cancel" | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollToEnd({ animated: true });
+  }, [entries, pending, sending]);
+
+  const send = useCallback(
+    async (message: string) => {
+      const trimmed = message.trim();
+      if (!trimmed || sending) return;
+      setSending(true);
+      setError(null);
+      setPending(null);
+      setEntries((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: trimmed }]);
+      setInput("");
+      try {
+        const res = await api.agentChat({
+          message: trimmed,
+          ...(sessionId ? { sessionId } : {}),
+        });
+        setSessionId(res.sessionId);
+        setLastMeta(res);
+        setEntries((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", text: res.message }]);
+        setPending(res.pendingAction);
+      } catch (err) {
+        setError(
+          err instanceof ApiError || err instanceof Error
+            ? err.message
+            : "Не удалось отправить сообщение. Попробуйте позже.",
+        );
+      } finally {
+        setSending(false);
+      }
+    },
+    [sending, sessionId],
+  );
+
+  const resolveAction = useCallback(
+    async (kind: "confirm" | "cancel") => {
+      if (!pending || actionBusy) return;
+      setActionBusy(kind);
+      setError(null);
+      try {
+        const res: AgentActionResponse =
+          kind === "confirm"
+            ? await api.confirmAgentAction(pending.id)
+            : await api.cancelAgentAction(pending.id);
+        setEntries((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: "assistant", text: res.agentMessage || res.message },
+        ]);
+        setPending(null);
+      } catch (err) {
+        setError(
+          err instanceof ApiError || err instanceof Error
+            ? err.message
+            : "Не удалось обработать действие.",
+        );
+        setPending(null);
+      } finally {
+        setActionBusy(null);
+      }
+    },
+    [pending, actionBusy],
+  );
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>AI-помощник</Text>
+      <Text style={styles.muted}>
+        Отвечает на вопросы о портфеле и стратегии. Изменяющие действия — после подтверждения.
+      </Text>
+
+      <ScrollView ref={scrollRef} style={styles.log}>
+        {entries.map((e) => (
+          <View
+            key={e.id}
+            style={[styles.bubbleRow, e.role === "user" ? styles.rowEnd : styles.rowStart]}
+          >
+            <Text style={[styles.bubble, e.role === "user" ? styles.bubbleUser : styles.bubbleAssistant]}>
+              {e.text}
+            </Text>
+          </View>
+        ))}
+
+        {pending ? (
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Требуется подтверждение</Text>
+            <Text style={styles.confirmText}>{pending.description}</Text>
+            <View style={styles.buttonRow}>
+              <Pressable
+                style={[styles.actionButton, styles.confirmButton]}
+                disabled={actionBusy !== null}
+                onPress={() => void resolveAction("confirm")}
+              >
+                <Text style={styles.actionButtonText}>
+                  {actionBusy === "confirm" ? "Выполняем…" : "Подтвердить"}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.actionButton, styles.cancelButton]}
+                disabled={actionBusy !== null}
+                onPress={() => void resolveAction("cancel")}
+              >
+                <Text style={styles.actionButtonTextCancel}>
+                  {actionBusy === "cancel" ? "Отменяем…" : "Отменить"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {sending ? <Text style={styles.muted}>Помощник думает…</Text> : null}
+
+        {lastMeta && lastMeta.toolCalls.length > 0 && !sending ? (
+          <View style={styles.toolCard}>
+            <Text style={styles.toolTitle}>Что сделал помощник</Text>
+            {lastMeta.toolCalls.map((tc, i) => (
+              <Text key={String(i)} style={styles.toolLine}>
+                {tc.ok ? "✓" : "✗"} {tc.name}
+                {tc.error ? ` — ${tc.error}` : ` — ${String(tc.durationMs)} мс`}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+      <View style={styles.quickRow}>
+        {QUICK_PROMPTS.map((q) => (
+          <Pressable
+            key={q}
+            style={styles.chip}
+            disabled={sending}
+            onPress={() => void send(q)}
+          >
+            <Text style={styles.chipText}>{q}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={styles.inputRow}>
+          <TextInput
+            style={styles.input}
+            value={input}
+            onChangeText={setInput}
+            placeholder="Спросите о портфеле или попросите действие…"
+            placeholderTextColor={palette.muted}
+            multiline
+            editable={!sending}
+          />
+          <Pressable
+            style={[styles.sendButton, sending || input.trim().length === 0 ? styles.disabled : null]}
+            disabled={sending || input.trim().length === 0}
+            onPress={() => void send(input)}
+          >
+            {sending ? (
+              <ActivityIndicator size="small" color="#0b1220" />
+            ) : (
+              <Text style={styles.sendText}>Отправить</Text>
+            )}
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+const styles = {
+  card: {
+    backgroundColor: palette.card,
+    borderColor: palette.border,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    gap: 8,
+  },
+  cardTitle: { color: palette.text, fontSize: 17, fontWeight: "700" as const },
+  muted: { color: palette.muted, fontSize: 13 },
+  log: { maxHeight: 380, minHeight: 140, gap: 8 },
+  bubbleRow: { flexDirection: "row" as const },
+  rowEnd: { justifyContent: "flex-end" as const },
+  rowStart: { justifyContent: "flex-start" as const },
+  bubble: {
+    maxWidth: "88%" as const,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  bubbleUser: { backgroundColor: palette.accent, color: "#0b1220" },
+  bubbleAssistant: { backgroundColor: "#182441", color: palette.text },
+  confirmCard: {
+    borderColor: palette.warn,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  confirmTitle: { color: palette.warn, fontSize: 14, fontWeight: "700" as const },
+  confirmText: { color: palette.text, fontSize: 14 },
+  buttonRow: { flexDirection: "row" as const, gap: 8, marginTop: 4 },
+  actionButton: {
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    flex: 1,
+    alignItems: "center" as const,
+  },
+  confirmButton: { backgroundColor: palette.accent },
+  cancelButton: { backgroundColor: "#22304f" },
+  actionButtonText: { color: "#0b1220", fontWeight: "700" as const, fontSize: 14 },
+  actionButtonTextCancel: { color: palette.text, fontWeight: "600" as const, fontSize: 14 },
+  toolCard: {
+    borderColor: palette.border,
+    backgroundColor: "#0d1526",
+    borderRadius: 10,
+    padding: 10,
+    gap: 2,
+  },
+  toolTitle: { color: palette.muted, fontSize: 11, fontWeight: "700" as const, marginBottom: 2 },
+  toolLine: { color: palette.muted, fontSize: 12 },
+  errorText: { color: palette.danger, fontSize: 13 },
+  quickRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 },
+  chip: {
+    borderColor: palette.border,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  chipText: { color: palette.muted, fontSize: 12 },
+  inputRow: { flexDirection: "row" as const, gap: 8, alignItems: "flex-end" as const },
+  input: {
+    flex: 1,
+    borderColor: palette.border,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: palette.text,
+    fontSize: 14,
+    minHeight: 44,
+  },
+  sendButton: {
+    backgroundColor: palette.accent,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  disabled: { opacity: 0.6 },
+  sendText: { color: "#0b1220", fontWeight: "700" as const, fontSize: 14 },
+};

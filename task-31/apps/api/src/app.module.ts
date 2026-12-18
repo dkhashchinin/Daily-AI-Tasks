@@ -2,12 +2,15 @@ import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { CoreModule } from "./config/core.module";
 import { GlobalExceptionFilter } from "./common/exception.filter";
+import { PrismaModule } from "./prisma/prisma.module";
 import { PortfolioModule } from "./portfolio/portfolio.module";
 import { AiModule } from "./ai/ai.module";
+import { AgentModule } from "./agent/agent.module";
+import { UserListsModule } from "./userlists/userlists.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
-  imports: [CoreModule, PortfolioModule, AiModule],
+  imports: [CoreModule, PrismaModule, PortfolioModule, AiModule, AgentModule, UserListsModule],
   controllers: [HealthController],
   providers: [
     {

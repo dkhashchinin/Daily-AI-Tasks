@@ -7,6 +7,8 @@ import { SummaryCards } from "./components/SummaryCards";
 import { AllocationSection } from "./components/AllocationSection";
 import { PositionsTable } from "./components/PositionsTable";
 import { AnalysisPanel } from "./components/AnalysisPanel";
+import { ChatPanel } from "./components/ChatPanel";
+import { UserLists } from "./components/UserLists";
 import { Disclaimer } from "./components/Disclaimer";
 
 type LoadState =
@@ -57,6 +59,8 @@ export default function App() {
             sectorAllocation={loadState.data.summary.sectorAllocation}
           />
           <PositionsTable data={loadState.data} />
+          <ChatPanel />
+          <UserLists />
           <AnalysisPanel />
         </main>
       )}

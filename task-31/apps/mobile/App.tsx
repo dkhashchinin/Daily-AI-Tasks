@@ -15,6 +15,7 @@ import { ApiError } from "@investai/api-client";
 import type { PortfolioAnalysisResponse, PortfolioResponse } from "@investai/contracts";
 
 import { api, DEMO_QUESTION } from "./src/api";
+import { Chat } from "./src/Chat";
 import {
   formatMinor,
   formatPercent,
@@ -221,6 +222,8 @@ export default function App() {
             <Text style={styles.sectionTitle}>Позиции · {String(summary.positionsCount)}</Text>
           }
         />
+
+        <Chat />
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>AI-анализ портфеля</Text>

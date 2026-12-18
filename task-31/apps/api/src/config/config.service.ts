@@ -9,10 +9,27 @@ export const EnvSchema = z.object({
   AI_BASE_URL: z.string().default(""),
   AI_API_KEY: z.string().default(""),
   AI_MODEL: z.string().default(""),
+  /** Agent model (assistant loop). Must support OpenAI-style tool calling. */
+  AI_AGENT_MODEL: z.string().default("gpt-4.1-mini"),
+  /** Embeddings model for RAG. */
+  AI_EMBEDDINGS_MODEL: z.string().default("text-embedding-3-small"),
+  /** Vector dimension; must match the pgvector column created by migrations. */
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(1200),
   AI_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  /** Max model<->tool iterations per agent chat turn. */
+  AGENT_MAX_ITERATIONS: z.coerce.number().int().positive().default(5),
+  /** Overall wall-clock budget for one agent chat turn. */
+  AGENT_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  /** Minimum cosine similarity for RAG hits (0..1). */
+  KNOWLEDGE_RELEVANCE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.3),
+  /** RAG hits per search. */
+  KNOWLEDGE_TOP_K: z.coerce.number().int().positive().default(5),
+  /** Pending mutating action lifetime. */
+  PENDING_ACTION_TTL_MS: z.coerce.number().int().positive().default(300_000),
+  DATABASE_URL: z.string().default(""),
   BROKER_MODE: z.enum(["mock", "sandbox", "live"]).default("mock"),
   T_INVEST_TOKEN: z.string().default(""),
   T_INVEST_API_BASE_URL: z.string().default("https://invest-public-api.tinkoff.ru/rest/"),
@@ -37,6 +54,10 @@ export class ConfigService {
 
   get aiConfigured(): boolean {
     return Boolean(this.env.AI_BASE_URL && this.env.AI_API_KEY && this.env.AI_MODEL);
+  }
+
+  get agentConfigured(): boolean {
+    return Boolean(this.env.AI_BASE_URL && this.env.AI_API_KEY && this.env.AI_AGENT_MODEL);
   }
 
   get isProduction(): boolean {

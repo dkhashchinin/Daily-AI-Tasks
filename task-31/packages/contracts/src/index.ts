@@ -194,6 +194,122 @@ export const PortfolioAnalysisResponseSchema = z.object({
 export type PortfolioAnalysisResponse = z.infer<typeof PortfolioAnalysisResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// AI agent (assistant with tools, task 2)
+// ---------------------------------------------------------------------------
+
+export const AGENT_MAX_MESSAGE_LENGTH = 4000;
+
+export const AgentChatRequestSchema = z.object({
+  /** Free-form user message in chat. */
+  message: z
+    .string()
+    .trim()
+    .min(1, "message must not be empty")
+    .max(AGENT_MAX_MESSAGE_LENGTH, `message must not exceed ${AGENT_MAX_MESSAGE_LENGTH} characters`),
+  /** Existing session id; omitted => a new session is created. */
+  sessionId: z.string().uuid().optional(),
+});
+export type AgentChatRequest = z.infer<typeof AgentChatRequestSchema>;
+
+/** One tool invocation performed by the agent during the loop (for UI). */
+export const AgentToolCallSummarySchema = z.object({
+  name: z.string(),
+  arguments: z.record(z.unknown()),
+  ok: z.boolean(),
+  error: z.string().optional(),
+  durationMs: z.number().int().nonnegative(),
+  /** True when the call was answered with a pending confirmation instead of executing. */
+  pending: z.boolean().optional(),
+});
+export type AgentToolCallSummary = z.infer<typeof AgentToolCallSummarySchema>;
+
+/** A mutating agent action awaiting user confirmation. */
+export const PendingActionSchema = z.object({
+  id: z.string().uuid(),
+  tool: z.string(),
+  arguments: z.record(z.unknown()),
+  /** Human-readable description, e.g. "Добавить GAZP в список наблюдения". */
+  description: z.string(),
+  /** ISO-8601; after this moment the action can no longer be confirmed. */
+  expiresAt: z.string(),
+});
+export type PendingAction = z.infer<typeof PendingActionSchema>;
+
+export const AgentChatResponseSchema = z.object({
+  requestId: z.string(),
+  sessionId: z.string().uuid(),
+  /** Final assistant answer in chat. */
+  message: z.string(),
+  /** Present when the assistant prepared a mutating action for confirmation. */
+  pendingAction: PendingActionSchema.nullable(),
+  /** Tool calls made during this turn (for the "Что сделал помощник" block). */
+  toolCalls: z.array(AgentToolCallSummarySchema),
+  dataMode: DataModeSchema,
+  model: z.string(),
+  iterations: z.number().int().nonnegative(),
+});
+export type AgentChatResponse = z.infer<typeof AgentChatResponseSchema>;
+
+export const AgentActionStatusSchema = z.enum(["executed", "already_executed", "cancelled", "not_pending"]);
+export type AgentActionStatus = z.infer<typeof AgentActionStatusSchema>;
+
+export const AgentActionResponseSchema = z.object({
+  requestId: z.string(),
+  actionId: z.string().uuid(),
+  tool: z.string(),
+  status: AgentActionStatusSchema,
+  /** Short human message about the outcome. */
+  message: z.string(),
+  /** Assistant's final phrasing produced after the action outcome. */
+  agentMessage: z.string(),
+  /** Machine result of the executed operation, when executed. */
+  result: z.record(z.unknown()).nullable(),
+});
+export type AgentActionResponse = z.infer<typeof AgentActionResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Watchlist / notes / alerts (plain REST for agent-created data)
+// ---------------------------------------------------------------------------
+
+export const WatchlistItemSchema = z.object({
+  id: z.string().uuid(),
+  ticker: z.string(),
+  name: z.string(),
+  createdAt: z.string(),
+});
+export type WatchlistItem = z.infer<typeof WatchlistItemSchema>;
+
+export const NoteSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+});
+export type Note = z.infer<typeof NoteSchema>;
+
+export const AlertDirectionSchema = z.enum(["above", "below"]);
+export type AlertDirection = z.infer<typeof AlertDirectionSchema>;
+
+export const PriceAlertSchema = z.object({
+  id: z.string().uuid(),
+  ticker: z.string(),
+  name: z.string(),
+  direction: AlertDirectionSchema,
+  price: MoneySchema,
+  createdAt: z.string(),
+});
+export type PriceAlert = z.infer<typeof PriceAlertSchema>;
+
+export const WatchlistResponseSchema = z.object({ items: z.array(WatchlistItemSchema) });
+export type WatchlistResponse = z.infer<typeof WatchlistResponseSchema>;
+
+export const NotesResponseSchema = z.object({ items: z.array(NoteSchema) });
+export type NotesResponse = z.infer<typeof NotesResponseSchema>;
+
+export const PriceAlertsResponseSchema = z.object({ items: z.array(PriceAlertSchema) });
+export type PriceAlertsResponse = z.infer<typeof PriceAlertsResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // Unified API error
 // ---------------------------------------------------------------------------
 
@@ -232,4 +348,20 @@ export const API_ROUTES = {
   health: "/api/v1/health",
   portfolio: "/api/v1/portfolio",
   aiPortfolioAnalysis: "/api/v1/ai/portfolio-analysis",
+  agentChat: "/api/v1/agent/chat",
+  agentActionConfirm: "/api/v1/agent/actions/:id/confirm",
+  agentActionCancel: "/api/v1/agent/actions/:id/cancel",
+  watchlist: "/api/v1/watchlist",
+  notes: "/api/v1/notes",
+  alerts: "/api/v1/alerts",
 } as const;
+
+/** Builds the confirm endpoint path for a pending action id. */
+export function agentActionConfirmPath(actionId: string): string {
+  return `/api/v1/agent/actions/${encodeURIComponent(actionId)}/confirm`;
+}
+
+/** Builds the cancel endpoint path for a pending action id. */
+export function agentActionCancelPath(actionId: string): string {
+  return `/api/v1/agent/actions/${encodeURIComponent(actionId)}/cancel`;
+}

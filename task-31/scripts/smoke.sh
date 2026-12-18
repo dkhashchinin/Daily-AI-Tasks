@@ -48,6 +48,36 @@ case "$ANALYSIS_STATUS" in
     ;;
 esac
 
+AGENT_STATUS="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/v1/agent/chat" -H 'Content-Type: application/json' -d '{"message":"тест"}')"
+case "$AGENT_STATUS" in
+  200)
+    echo "PASS  agent chat returns 200"
+    ;;
+  503|504)
+    echo "WARN  agent chat returns $AGENT_STATUS (AI/DB not configured - expected without credentials)"
+    ;;
+  *)
+    echo "FAIL  agent chat unexpected status $AGENT_STATUS"
+    FAILED=1
+    ;;
+esac
+
+for endpoint in watchlist notes alerts; do
+  LISTS_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/$endpoint")"
+  case "$LISTS_STATUS" in
+    200)
+      echo "PASS  $endpoint returns 200"
+      ;;
+    503)
+      echo "WARN  $endpoint returns 503 (DB not configured)"
+      ;;
+    *)
+      echo "FAIL  $endpoint unexpected status $LISTS_STATUS"
+      FAILED=1
+      ;;
+  esac
+done
+
 if [ "$FAILED" -ne 0 ]; then
   echo "Smoke tests FAILED"
   exit 1

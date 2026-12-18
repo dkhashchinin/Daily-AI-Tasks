@@ -38,6 +38,41 @@ const AI_ERROR_TO_HTTP: Record<string, { status: number; code: string; message: 
     code: "AI_INVALID_RESPONSE",
     message: "Модель вернула некорректный ответ. Попробуйте повторить запрос позже.",
   },
+  AGENT_LLM_NOT_CONFIGURED: {
+    status: 503,
+    code: "AGENT_NOT_CONFIGURED",
+    message: "AI-помощник временно недоступен: провайдер не настроен на сервере.",
+  },
+  AGENT_LLM_TIMEOUT: {
+    status: 504,
+    code: "AGENT_TIMEOUT",
+    message: "Помощник не успел подготовить ответ. Попробуйте повторить запрос позже.",
+  },
+  AGENT_LLM_UNAVAILABLE: {
+    status: 503,
+    code: "AGENT_UNAVAILABLE",
+    message: "AI-провайдер помощника недоступен. Попробуйте повторить запрос позже.",
+  },
+  AGENT_LLM_INVALID_RESPONSE: {
+    status: 502,
+    code: "AGENT_INVALID_RESPONSE",
+    message: "Помощник получил некорректный ответ модели. Попробуйте повторить запрос позже.",
+  },
+  EMBEDDINGS_NOT_CONFIGURED: {
+    status: 503,
+    code: "EMBEDDINGS_NOT_CONFIGURED",
+    message: "Поиск по базе знаний недоступен: эмбеддинги не настроены на сервере.",
+  },
+  EMBEDDINGS_UNAVAILABLE: {
+    status: 503,
+    code: "EMBEDDINGS_UNAVAILABLE",
+    message: "Поиск по базе знаний временно недоступен. Попробуйте позже.",
+  },
+  EMBEDDING_DIMENSION_MISMATCH: {
+    status: 500,
+    code: "EMBEDDING_DIMENSION_MISMATCH",
+    message: "Размерность эмбеддингов не совпадает с размерностью векторов в базе. Требуется переиндексация.",
+  },
 };
 
 export function describeError(exception: unknown): ErrorDescriptor {

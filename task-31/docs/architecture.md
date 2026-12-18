@@ -14,11 +14,44 @@
    статика SPA               ├── CoreModule (ConfigService, StructuredLogger)
                              ├── PortfolioModule (BROKER_MODE: mock | tinvest)
                              │     └── PORTFOLIO_PROVIDER (символ-токен)
+                             │     └── PriceHistoryService (детерминированная история)
+                             ├── AgentModule — чат-помощник
+                             │     ├── AgentLlmProvider (tool calling, JSON-режим)
+                             │     ├── ToolsRegistry (8 инструментов, Zod-схемы)
+                             │     └── PendingAction: pending → executed|cancelled|expired
+                             ├── RagModule — RAG на PostgreSQL + pgvector
+                             │     ├── EmbeddingsProvider (text-embedding-3-small)
+                             │     ├── Chunker (~800 симв., перекрытие) → knowledge_chunk
+                             │     └── Косинусный поиск (HNSW) + порог релевантности
+                             ├── UserListsModule — watchlist / notes / price alerts
+                             ├── PrismaModule — ленивое подключение (без БД API живёт)
                              └── AiModule
                                    ├── PORTFOLIO_PROVIDER → finance-расчёты
                                    ├── OpenAiCompatibleProvider → /chat/completions
                                    └── AnalysisService → Zod-валидация ответа модели
 ```
+
+## Помощник (AgentModule)
+
+Цикл на один ход чата: модель ⇄ инструменты, максимум `AGENT_MAX_ITERATIONS` итераций и
+`AGENT_TIMEOUT_MS` мс; каждый вызов инструмента логируется в `tool_call_log`. Изменяющие
+инструменты (`add_to_watchlist`, `create_note`, `create_price_alert`) никогда не исполняются
+сами: они создают строку `pending_action` и возвращают модели маркер
+`pending_confirmation … НЕ выполнено`. Исполнение — только через
+`POST /agent/actions/:id/confirm` из UI (карточка подтверждения), отмена — `…/cancel`.
+Статусы: `pending → executed | cancelled | expired` (TTL `PENDING_ACTION_TTL_MS`).
+Инструменты принимают Zod-схемы; для модели схемы конвертируются в JSON Schema
+(`zod-to-json-schema`). Неизвестный инструмент/тикер — честный отказ без выдумок.
+
+## RAG (RagModule)
+
+`docs/knowledge-base/*.md` → чанки ~800 символов с перекрытием → эмбеддинги
+(`text-embedding-3-small`, 1536) → `knowledge_chunk.embedding vector(1536)` + HNSW-индекс.
+Поиск — косинусная близость, порог `KNOWLEDGE_RELEVANCE_THRESHOLD`, top-k `KNOWLEDGE_TOP_K`.
+Промпт обязывает модель ссылаться на источники в формате [1][2]. При старте контейнера:
+`prisma migrate deploy` (retry) → `verify-db` (сверка размерности вектора) → `seed`
+(демо-пользователь) → старт сервера. Без `DATABASE_URL` API стартует, чат/списки
+отдают `503 DB_NOT_CONFIGURED`.
 
 ## Ключевые решения
 
