@@ -226,6 +226,8 @@ services:
       - OBSERVER_WEEKLY_REPORT_DAY=${OBSERVER_WEEKLY_REPORT_DAY:-mon}
       - OBSERVER_TIMEZONE=${OBSERVER_TIMEZONE:-Europe/Moscow}
       # Observer agent (task 3 section 5).
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_API_KEY=${AI_API_KEY:-}
       - AI_OBSERVER_MODEL=${AI_OBSERVER_MODEL:-}
       - OBSERVER_AGENT_MAX_ITERATIONS=${OBSERVER_AGENT_MAX_ITERATIONS:-6}
       # Internal Monitoring API client (task 3 section 4).
