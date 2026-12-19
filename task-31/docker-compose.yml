@@ -194,7 +194,9 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-investai}
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infra/grafana/dashboards:/etc/grafana/provisioning/dashboards/json:ro
+      # Dashboards live outside the read-only provisioning mount: docker
+      # cannot create a nested bind mountpoint inside a read-only bind mount.
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     mem_limit: 320m
     restart: unless-stopped
