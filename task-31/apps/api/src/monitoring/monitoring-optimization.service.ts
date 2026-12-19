@@ -110,7 +110,9 @@ export class MonitoringOptimizationService {
     }
     const [currentLatency, currentUsage] = await Promise.all([
       this.monitoring.latency(win),
-      this.monitoring.aiUsage(win),
+      // aiCosts (not aiUsage) carries the per-request cost aggregate
+      // (avgCostPerRequestRub) that the Day-33 baseline summary uses.
+      this.monitoring.aiCosts(win),
     ]);
 
     // The Day-33 baseline measured /agent/chat (callType "agent"); prefer
