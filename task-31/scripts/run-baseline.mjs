@@ -12,7 +12,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = process.env.BASELINE_OUT_DIR ?? join(root, "reports", "baseline");
@@ -49,7 +48,7 @@ async function runScenario(scenario, run) {
     const res = await fetch(`${API_URL}/agent/chat`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-request-source": "baseline" },
-      body: JSON.stringify({ message: scenario.prompt, sessionId: randomUUID() }),
+      body: JSON.stringify({ message: scenario.prompt }),
       signal: AbortSignal.timeout(120_000),
     });
     httpStatus = res.status;

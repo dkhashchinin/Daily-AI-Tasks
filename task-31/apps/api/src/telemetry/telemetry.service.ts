@@ -81,12 +81,22 @@ export class TelemetryService {
   }): Promise<void> {
     if (!input.aiRequestId) return;
     try {
+      // When the caller does not know the total, derive it from the frozen
+      // per-call costs written by recordModelCall (nulls ignored by SQL SUM).
+      let totalCostRub = input.totalCostRub;
+      if (totalCostRub === undefined) {
+        const agg = await this.prisma.aiModelCall.aggregate({
+          where: { aiRequestId: input.aiRequestId },
+          _sum: { costTotalRub: true },
+        });
+        totalCostRub = agg._sum.costTotalRub ?? null;
+      }
       await this.prisma.aiRequest.update({
         where: { id: input.aiRequestId },
         data: {
           status: input.status,
           ...(input.totalLatencyMs !== undefined ? { totalLatencyMs: input.totalLatencyMs } : {}),
-          ...(input.totalCostRub !== undefined ? { totalCostRub: input.totalCostRub } : {}),
+          ...(totalCostRub !== undefined ? { totalCostRub } : {}),
           ...(input.modelCallCount !== undefined ? { modelCallCount: input.modelCallCount } : {}),
           ...(input.toolCallCount !== undefined ? { toolCallCount: input.toolCallCount } : {}),
           ...(input.errorType ? { errorType: input.errorType } : {}),

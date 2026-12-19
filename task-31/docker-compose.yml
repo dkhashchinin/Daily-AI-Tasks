@@ -66,8 +66,8 @@ services:
       # Task 2 storage. Defaults keep the stack self-contained on the VPS
       # (no .env changes required); the port is not published to the host.
       - DATABASE_URL=postgresql://${POSTGRES_USER:-investai}:${POSTGRES_PASSWORD:-investai_pg_pass}@db:5432/${POSTGRES_DB:-investai}
-      # Task 3: AI model pricing file for cost telemetry (seeded at startup).
-      - AI_PRICING_FILE=${AI_PRICING_FILE:-/app/infra/pricing.example.json}
+# Task 3: AI model pricing file for cost telemetry (seeded at startup).
+- AI_PRICING_FILE=${AI_PRICING_FILE:-/app/infra/pricing.json}
       # Task 3 section 4: Internal Monitoring API auth + section 7 failure mode.
       - MONITORING_API_SECRET=${MONITORING_API_SECRET:-}
       - MONITORING_PROM_URL=http://prometheus:9090
@@ -78,7 +78,7 @@ services:
       - NODE_EXTRA_CA_CERTS=${RU_CA_BUNDLE:-/ru-ca/russian-ca.crt}
     volumes:
       - ./infra/certs/russian-ca.crt:/ru-ca/russian-ca.crt:ro
-      - ./infra/pricing.example.json:/app/infra/pricing.example.json:ro
+      - ./infra/pricing.json:/app/infra/pricing.json:ro
     depends_on:
       db:
         condition: service_healthy

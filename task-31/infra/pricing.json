@@ -1,0 +1,24 @@
+{
+  "pricing": [
+    {
+      "model": "gpt-4.1-mini",
+      "provider": "openai-compatible",
+      "priceInputPer1M": 36.8,
+      "priceOutputPer1M": 147.2,
+      "priceCachedPer1M": 9.2,
+      "priceEmbeddingPer1M": null,
+      "currency": "RUB",
+      "source": "OpenAI price list: $0.40 input / $1.60 output / $0.10 cached per 1M tokens, converted at 92 RUB/USD (2026-12-19)"
+    },
+    {
+      "model": "text-embedding-3-small",
+      "provider": "openai-compatible",
+      "priceInputPer1M": 0,
+      "priceOutputPer1M": 0,
+      "priceCachedPer1M": null,
+      "priceEmbeddingPer1M": 1.84,
+      "currency": "RUB",
+      "source": "OpenAI price list: $0.02 per 1M tokens for embeddings, converted at 92 RUB/USD (2026-12-19)"
+    }
+  ]
+}
