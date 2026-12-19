@@ -36,6 +36,13 @@ export class OpenAiCompatibleProvider implements AiProvider {
     if (!AI_BASE_URL || !AI_API_KEY || !AI_MODEL) {
       throw new AiError("AI_NOT_CONFIGURED", "AI provider is not configured");
     }
+    // Test failure mode (task 3, section 7): fail the analysis model instantly.
+    if (this.config.env.AI_TEST_FAILURE_MODE === "provider_unavailable") {
+      throw new AiError(
+        "AI_PROVIDER_UNAVAILABLE",
+        "AI_PROVIDER_UNAVAILABLE: тестовый режим AI_TEST_FAILURE_MODE=provider_unavailable",
+      );
+    }
 
     const base = AI_BASE_URL.replace(/\/+$/, "");
     const userContent = [

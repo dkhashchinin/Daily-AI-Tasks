@@ -33,6 +33,23 @@ export const EnvSchema = z.object({
   BROKER_MODE: z.enum(["mock", "sandbox", "live"]).default("mock"),
   T_INVEST_TOKEN: z.string().default(""),
   T_INVEST_API_BASE_URL: z.string().default("https://invest-public-api.tinkoff.ru/rest/"),
+  /**
+   * Internal Monitoring API (task 3, section 4). Endpoints under
+   * /internal/monitoring/* require the X-Monitoring-Secret header to equal
+   * this value; empty disables the API entirely (secure default). The routes
+   * are never proxied by Caddy.
+   */
+  MONITORING_API_SECRET: z.string().default(""),
+  /** Prometheus HTTP API used by GET /internal/monitoring/server. */
+  MONITORING_PROM_URL: z.string().default("http://prometheus:9090"),
+  /**
+   * Test failure mode (task 3, section 7). NEVER enable in production for
+   * longer than a verification run: off | provider_unavailable | slow_tool |
+   * tool_error.
+   */
+  AI_TEST_FAILURE_MODE: z
+    .enum(["off", "provider_unavailable", "slow_tool", "tool_error"])
+    .default("off"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

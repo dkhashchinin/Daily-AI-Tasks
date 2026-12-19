@@ -5,6 +5,7 @@ import { MetricsService } from "./metrics.service";
 import { PricingService } from "./pricing.service";
 import { TelemetryService } from "./telemetry.service";
 import { MetricsController } from "./metrics.controller";
+import { DbUpProbe } from "./db-up.probe";
 
 /**
  * Global telemetry module: pricing, Prometheus metrics and the AI telemetry
@@ -13,7 +14,7 @@ import { MetricsController } from "./metrics.controller";
 @Global()
 @Module({
   imports: [CoreModule, PrismaModule],
-  providers: [MetricsService, PricingService, TelemetryService],
+  providers: [MetricsService, PricingService, TelemetryService, DbUpProbe],
   controllers: [MetricsController],
   exports: [MetricsService, PricingService, TelemetryService],
 })

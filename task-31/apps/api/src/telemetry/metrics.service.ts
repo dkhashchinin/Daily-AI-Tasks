@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   Counter,
+  Gauge,
   Histogram,
   Registry,
   collectDefaultMetrics,
@@ -41,6 +42,9 @@ export class MetricsService {
 
   readonly ragSearchesTotal: Counter<"status">;
   readonly ragSearchDurationSeconds: Histogram<string>;
+
+  /** 1 when the last SELECT 1 probe succeeded (feeds the PostgresDown alert). */
+  readonly dbUp: Gauge<"service">;
 
   constructor() {
     collectDefaultMetrics({ register: this.registry, prefix: "investai_process_" });
@@ -128,6 +132,21 @@ export class MetricsService {
       help: "Vector search duration (embedding + SQL) in seconds.",
       buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
       registers: [this.registry],
+    });
+
+    this.dbUp = new Gauge({
+      name: "investai_db_up",
+      help: "PostgreSQL reachability probe from the API process (1 = up).",
+      labelNames: ["service"],
+      registers: [this.registry],
+    });
+    this.dbUp.labels("postgres").set(0);
+  }
+
+  /** Best-effort DB probe result setter. */
+  setDbUp(up: boolean): void {
+    this.safe(() => {
+      this.dbUp.labels("postgres").set(up ? 1 : 0);
     });
   }
 

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { StructuredLogger } from "../common/logger";
-import { getRequestSource } from "../common/request-context";
+import { getRequestSource, getRequestId } from "../common/request-context";
 import { MetricsService, type CallType } from "./metrics.service";
 import { PricingService } from "./pricing.service";
 
@@ -58,8 +58,9 @@ export class TelemetryService {
     const source = sourceOverride ?? getRequestSource();
     try {
       if (!this.prisma.databaseConfigured) return null;
+      // httpRequestId links the trace endpoint to the id the client saw.
       const row = await this.prisma.aiRequest.create({
-        data: { source, callType, status: "running" },
+        data: { source, callType, status: "running", httpRequestId: getRequestId() ?? null },
       });
       return row.id;
     } catch (err) {

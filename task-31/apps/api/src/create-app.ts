@@ -28,7 +28,12 @@ function requestContextMiddleware(req: unknown, res: { setHeader: (k: string, v:
  * test harness, so tests exercise the same request handling as production.
  */
 export function configureApiApp(app: INestApplication): void {
-  app.setGlobalPrefix("api/v1");
+  app.setGlobalPrefix("api/v1", {
+    // Internal Monitoring API (task 3, section 4) is mounted at its own
+    // /internal/monitoring/* paths — never under the public /api/v1 prefix,
+    // and never proxied by Caddy.
+    exclude: ["internal/monitoring/(.*)"],
+  });
   app.use(json({ limit: BODY_LIMIT }));
   app.use(urlencoded({ extended: false, limit: BODY_LIMIT }));
   app.use(requestContextMiddleware);

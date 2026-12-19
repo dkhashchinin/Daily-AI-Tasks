@@ -8,10 +8,11 @@ import { PortfolioModule } from "./portfolio/portfolio.module";
 import { AiModule } from "./ai/ai.module";
 import { AgentModule } from "./agent/agent.module";
 import { UserListsModule } from "./userlists/userlists.module";
+import { MonitoringModule } from "./monitoring/monitoring.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
-  imports: [CoreModule, PrismaModule, TelemetryModule, PortfolioModule, AiModule, AgentModule, UserListsModule],
+  imports: [CoreModule, PrismaModule, TelemetryModule, PortfolioModule, AiModule, AgentModule, UserListsModule, MonitoringModule],
   controllers: [HealthController],
   providers: [
     {

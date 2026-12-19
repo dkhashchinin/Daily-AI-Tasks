@@ -375,6 +375,12 @@ export class ToolsRegistry {
   private async getPriceHistory(
     args: z.infer<typeof GetPriceHistoryArgsSchema>,
   ): Promise<unknown> {
+    // Test failure mode (task 3, section 7): the tool fails deterministically.
+    if (this.config.env.AI_TEST_FAILURE_MODE === "tool_error") {
+      throw new ToolError(
+        "TEST_FAILURE_MODE: get_price_history возвращает ошибку, т.к. включён AI_TEST_FAILURE_MODE=tool_error",
+      );
+    }
     const p = await this.portfolioService.getPortfolioResponse();
     const resolved = resolveInstrument({ query: args.instrument, positions: p.portfolio.positions });
     const pos = resolved ? p.portfolio.positions.find((cand) => cand.ticker === resolved.ticker) : undefined;
@@ -398,6 +404,11 @@ export class ToolsRegistry {
     args: z.infer<typeof SearchKnowledgeBaseArgsSchema>,
     ctx?: ToolExecutionContext,
   ): Promise<unknown> {
+    // Test failure mode (task 3, section 7): an artificial ~5s delay makes the
+    // latency spike visible in tool/latency statistics.
+    if (this.config.env.AI_TEST_FAILURE_MODE === "slow_tool") {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
     const hits = await this.rag.search(args.query, args.topK ?? this.config.env.KNOWLEDGE_TOP_K, {
       aiRequestId: ctx?.aiRequestId ?? null,
     });

@@ -57,6 +57,13 @@ export class EmbeddingsProvider {
         "Провайдер эмбеддингов не настроен (AI_BASE_URL / AI_API_KEY / AI_EMBEDDINGS_MODEL).",
       );
     }
+    // Test failure mode (task 3, section 7) also covers the embeddings calls.
+    if (this.config.env.AI_TEST_FAILURE_MODE === "provider_unavailable") {
+      throw new EmbeddingError(
+        "EMBEDDINGS_UNAVAILABLE",
+        "AI_PROVIDER_UNAVAILABLE: тестовый режим AI_TEST_FAILURE_MODE=provider_unavailable",
+      );
+    }
 
     const base = AI_BASE_URL.replace(/\/+$/, "");
     const out: number[][] = new Array(texts.length);

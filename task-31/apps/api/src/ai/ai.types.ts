@@ -26,6 +26,7 @@ export type AiErrorCode =
   | "AI_NOT_CONFIGURED"
   | "AI_TIMEOUT"
   | "AI_UNAVAILABLE"
+  | "AI_PROVIDER_UNAVAILABLE"
   | "AI_INVALID_RESPONSE";
 
 export class AiError extends Error {

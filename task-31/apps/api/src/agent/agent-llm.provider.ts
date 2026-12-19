@@ -34,7 +34,12 @@ export interface AgentCompletion {
 
 export class AgentLlmError extends Error {
   constructor(
-    readonly code: "AGENT_LLM_NOT_CONFIGURED" | "AGENT_LLM_TIMEOUT" | "AGENT_LLM_UNAVAILABLE" | "AGENT_LLM_INVALID_RESPONSE",
+    readonly code:
+      | "AGENT_LLM_NOT_CONFIGURED"
+      | "AGENT_LLM_TIMEOUT"
+      | "AGENT_LLM_UNAVAILABLE"
+      | "AGENT_LLM_PROVIDER_UNAVAILABLE"
+      | "AGENT_LLM_INVALID_RESPONSE",
     message: string,
     override readonly cause?: unknown,
   ) {
@@ -86,7 +91,15 @@ export class AgentLlmProvider {
   ): Promise<AgentCompletion> {
     const { AI_BASE_URL, AI_API_KEY, AI_AGENT_MODEL, AI_TIMEOUT_MS } = this.config.env;
     if (!this.configured) {
-      throw new AgentLlmError("AGENT_LLM_NOT_CONFIGURED", "AI-провайдер для помощника не настроен");
+      throw new AgentLlmError("AGENT_LLM_NOT_CONFIGURED", "AI-провайдер не настроен для агента");
+    }
+    // Test failure mode (task 3, section 7): the main AI model fails
+    // immediately so verification scenarios can be exercised deterministically.
+    if (this.config.env.AI_TEST_FAILURE_MODE === "provider_unavailable") {
+      throw new AgentLlmError(
+        "AGENT_LLM_PROVIDER_UNAVAILABLE",
+        "AI_PROVIDER_UNAVAILABLE: тестовый режим AI_TEST_FAILURE_MODE=provider_unavailable",
+      );
     }
     const base = AI_BASE_URL.replace(/\/+$/, "");
 
