@@ -1,17 +1,32 @@
 # After-optimization results (task 4)
 
-Заполняется скриптом `node scripts/run-optimized.mjs` **на VPS** против
-развёрнутого стека (нужны реальный `AI_API_KEY`, Postgres + pgvector,
-`ALLOW_PAID_EVALUATION=true`, `EVALUATION_MAX_COST_RUB=20`).
-
-Ожидаемые файлы после прогона:
+Выполнен на VPS 2026-12-19 23:16 UTC против deploy 351ce49
+(`ALLOW_PAID_EVALUATION=true`, `EVALUATION_MAX_COST_RUB=20`, 10 сценариев x 2
+запуска, 0 ошибок):
 
 - `optimized.json` — полный прогон (10 сценариев x 2 запуска + снимок шлюза);
 - `optimized.csv` — построчные метрики;
 - `optimized.md` — человекочитаемая сводка.
 
-Сравнение с baseline Дня 33 (`reports/day-33-source/baseline.json`):
-`GET /internal/monitoring/compare-baseline` (см. `docs/optimization.md`).
+Ключевые числа (сравнение с `reports/day-33-source/baseline.json`):
 
-Локально прогон не выполнялся: без ключа провайдера и базы метрики были бы
-нечестными (ошибки, а не оптимизации).
+| Метрика | Baseline | After | Дельта |
+|---|---|---|---|
+| p50 | 3298 мс | 2558 мс (по окну прогона 2591 мс) | −21.4% |
+| p95 | 6009 мс | 5135 мс (5250 мс по окну) | −12.6% |
+| Средняя стоимость запроса | 0.2313 ₽ | 0.2174 ₽ | −6.0% |
+| Стоимость 100 запросов | 23.13 ₽ | 21.74 ₽ | −6.0% |
+
+- `portfolio-value` — прямой ответ: 32 мс, 0 ₽ (baseline 2329 мс, 0.2268 ₽);
+- `kb-rag` — тёплый запрос из rag-кэша: 40 мс (baseline 2514 мс);
+- hit rate кэша portfolio-данных за прогон — 0.857 (12 хитов / 2 промаха);
+- маршрутизация: 2 direct-ответа из 20; эконом-модель `deepseek-v4-flash` и
+  фолбэк `gpt-4.1-mini` зарегистрированы (за прогон не понадобились);
+- расход бюджета дня на все измерительные прогоны — 7.48 ₽ из 100 ₽ (NORMAL).
+
+Сравнение с baseline: `GET /internal/monitoring/compare-baseline`
+(см. `docs/optimization.md`).
+
+Примечание: в сводке «cache-хитов: 0» — скрипт считает флаг `cached` в теле
+ответа агента; фактический тёплый ответ `kb-rag #2` обслужен из кэша за 40 мс
+(видно в логе прогона: `route=cache`).
