@@ -83,9 +83,10 @@ Caddy принимает 80/443: `/api/*` → NestJS, остальное → ngi
 ```bash
 pnpm lint         # ESLint во всех пакетах
 pnpm typecheck    # tsc --noEmit во всех пакетах
-pnpm test         # vitest: finance, api-client, api (52 теста; pgvector-тест — gated по TEST_DATABASE_URL)
+pnpm test         # vitest: finance, api-client, api (85 тестов; pgvector-тест — gated по TEST_DATABASE_URL)
 pnpm build        # сборка всех workspace-пакетов
 bash scripts/smoke.sh   # смоук-проверки работающего стека (Linux/CI)
+BASELINE_API_URL=... MONITORING_API_SECRET=... node scripts/run-baseline.mjs  # baseline 10x2 (задание 3)
 ```
 
 Служебные скрипты api (исполняются автоматически в entrypoint-контейнере):
@@ -102,4 +103,8 @@ pnpm --filter @investai/api kb:ingest       # загрузка docs/knowledge-ba
 - Сборка мобильного APK: [docs/mobile-build.md](docs/mobile-build.md)
 - Архитектура: [docs/architecture.md](docs/architecture.md)
 - Отчёты о верификации: [docs/verification.md](docs/verification.md) (задание 1),
-  [docs/verification-2.md](docs/verification-2.md) (задание 2: помощник, RAG, списки)
+  [docs/verification-2.md](docs/verification-2.md) (задание 2: помощник, RAG, списки),
+  [docs/verification-3.md](docs/verification-3.md) (задание 3: поломки и наблюдаемость)
+- Мониторинг: [docs/monitoring.md](docs/monitoring.md) (стек Prometheus/Grafana, замеры VPS)
+- Observer: [docs/observer.md](docs/observer.md) (AI-агент наблюдения, Telegram-бот)
+- Baseline: [docs/baseline.md](docs/baseline.md) (10 сценариев × 2, отчёты)
