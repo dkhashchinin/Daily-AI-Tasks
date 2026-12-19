@@ -6,8 +6,17 @@ import { PrometheusClient } from "./prometheus";
 import { TelegramClient } from "./telegram";
 import { collectSummary, DEFAULT_QUERIES, formatSummary } from "./summary";
 import { AlertProcessor, type AlertmanagerPayload } from "./alerts";
+import { InternalApiClient } from "./internal-api";
+import { ToolRegistry } from "./tools";
+import { ObserverAgent } from "./agent";
+import { IncidentStore } from "./incidents";
+import { BudgetWatcher } from "./budget";
+import { ReportService } from "./reports";
+import { TelegramBot } from "./telegram-bot";
+import { ReportScheduler } from "./scheduler";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
+const BUDGET_CHECK_INTERVAL_MS = 5 * 60_000;
 
 class Observer {
   readonly config = loadObserverConfig();
@@ -19,10 +28,53 @@ class Observer {
     this.config.telegramChatId,
     this.logger,
   );
-  readonly alerts = new AlertProcessor(this.telegram, this.metrics, this.logger);
+  readonly internalApi = new InternalApiClient(
+    this.config.apiUrl,
+    this.config.monitoringSecret,
+    this.logger,
+  );
+  readonly incidents = new IncidentStore(this.config.databaseUrl, this.logger);
+  readonly tools = new ToolRegistry(this.internalApi);
+  readonly agent = new ObserverAgent(
+    this.config.aiBaseUrl,
+    this.config.aiApiKey,
+    this.config.aiObserverModel,
+    this.tools,
+    this.config.agentMaxIterations,
+    this.logger,
+  );
+  readonly alerts = new AlertProcessor(this.telegram, this.metrics, this.logger, this.incidents);
+  readonly reports = new ReportService(this.internalApi, this.telegram, this.config);
+  readonly bot = new TelegramBot(
+    this.config.telegramBotToken,
+    this.telegram,
+    this.reports,
+    this.agent,
+    this.config.telegramAllowedUserIds,
+    this.metrics,
+    this.logger,
+  );
+  readonly scheduler = new ReportScheduler(
+    this.reports,
+    this.config.timezone,
+    this.config.dailyReportTime,
+    this.config.weeklyReportDay,
+    this.logger,
+  );
+  readonly budget = new BudgetWatcher(
+    this.internalApi,
+    this.telegram,
+    this.incidents,
+    this.metrics,
+    this.logger,
+    this.config.dailyBudgetRub,
+    this.config.budgetWarningPercent,
+    this.config.timezone,
+  );
 
   private server?: http.Server;
-  private timer?: NodeJS.Timeout;
+  private summaryTimer?: NodeJS.Timeout;
+  private budgetTimer?: NodeJS.Timeout;
   private shuttingDown = false;
 
   async runSummaryCycle(reason: string): Promise<void> {
@@ -54,14 +106,24 @@ class Observer {
   scheduleSummaries(): void {
     const firstDelayMs = 10_000;
     const intervalMs = this.config.intervalMinutes * 60_000;
-    this.timer = setTimeout(() => {
+    this.summaryTimer = setTimeout(() => {
       void this.runSummaryCycle("scheduled");
-      this.timer = setInterval(() => {
+      this.summaryTimer = setInterval(() => {
         void this.runSummaryCycle("scheduled");
       }, intervalMs);
-      this.timer.unref();
+      this.summaryTimer.unref();
     }, firstDelayMs);
-    this.timer.unref();
+    this.summaryTimer.unref();
+  }
+
+  scheduleBudgetChecks(): void {
+    if (!this.budget.enabled) {
+      this.logger.info("budget", "budget checker disabled (AI_DAILY_BUDGET_RUB=0)");
+      return;
+    }
+    this.budgetTimer = setInterval(() => void this.budget.safeCheck(), BUDGET_CHECK_INTERVAL_MS);
+    this.budgetTimer.unref();
+    void this.budget.safeCheck();
   }
 
   private handleWebhookRequest(
@@ -124,7 +186,15 @@ class Observer {
       if (req.method === "GET" && url === "/healthz") {
         void this.prom.ping().then((ok) => {
           res.writeHead(ok ? 200 : 503, { "content-type": "application/json" });
-          res.end(JSON.stringify({ status: ok ? "ok" : "degraded", prometheus: ok }));
+          res.end(
+            JSON.stringify({
+              status: ok ? "ok" : "degraded",
+              prometheus: ok,
+              internalApi: this.internalApi.configured,
+              agent: this.agent.enabled,
+              bot: this.bot.enabled,
+            }),
+          );
         });
         return;
       }
@@ -151,13 +221,17 @@ class Observer {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
     this.logger.info("lifecycle", `shutting down (${signal})`);
-    if (this.timer) clearTimeout(this.timer);
+    this.bot.stop();
+    this.scheduler.stop();
+    if (this.summaryTimer) clearTimeout(this.summaryTimer);
+    if (this.budgetTimer) clearInterval(this.budgetTimer);
     if (this.server) {
       await new Promise<void>((resolve) => {
         this.server?.close(() => resolve());
         setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref();
       });
     }
+    await this.incidents.close();
     process.exit(0);
   }
 }
@@ -168,11 +242,19 @@ function main(): void {
     promUrl: observer.config.promUrl,
     intervalMinutes: observer.config.intervalMinutes,
     telegramConfigured: observer.telegram.configured,
+    botUsers: observer.config.telegramAllowedUserIds.length,
+    agentModel: observer.config.aiObserverModel || "(unset)",
     dailyBudgetRub: observer.config.dailyBudgetRub,
+    dailyReportTime: observer.config.dailyReportTime,
+    timezone: observer.config.timezone,
+    incidentsEnabled: observer.incidents.enabled,
   });
 
   observer.startHttpServer();
   observer.scheduleSummaries();
+  observer.scheduleBudgetChecks();
+  observer.scheduler.start();
+  observer.bot.start();
 
   process.on("SIGTERM", () => void observer.shutdown("SIGTERM"));
   process.on("SIGINT", () => void observer.shutdown("SIGINT"));

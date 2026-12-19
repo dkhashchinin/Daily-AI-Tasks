@@ -2,6 +2,10 @@ import type { Logger } from "./logger";
 
 export type TelegramSendStatus = "sent" | "error" | "not_configured";
 
+interface SendOptions {
+  parseMode?: "HTML" | undefined;
+}
+
 /**
  * Thin Telegram Bot API client. All failures are reported via the return
  * value and logs; nothing ever throws into the caller's request path.
@@ -18,11 +22,16 @@ export class TelegramClient {
     return this.botToken.length > 0 && this.chatId.length > 0;
   }
 
-  async sendMessage(text: string): Promise<TelegramSendStatus> {
+  async sendMessage(text: string, options?: SendOptions): Promise<TelegramSendStatus> {
     if (!this.configured) {
       this.logger.warn("telegram", "not configured; message dropped", text.slice(0, 80));
       return "not_configured";
     }
+    return this.sendMessageTo(this.chatId, text, options);
+  }
+
+  /** Sends to an explicit chat id (used by the polling bot for replies). */
+  async sendMessageTo(chatId: number | string, text: string, options?: SendOptions): Promise<TelegramSendStatus> {
     try {
       const res = await this.fetchImpl(
         `https://api.telegram.org/bot${this.botToken}/sendMessage`,
@@ -31,9 +40,9 @@ export class TelegramClient {
           headers: { "content-type": "application/json" },
           signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({
-            chat_id: this.chatId,
+            chat_id: chatId,
             text: text.slice(0, 3_900),
-            parse_mode: "HTML",
+            parse_mode: options?.parseMode ?? "HTML",
             disable_web_page_preview: true,
           }),
         },

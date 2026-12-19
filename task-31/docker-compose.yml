@@ -68,6 +68,10 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-investai}:${POSTGRES_PASSWORD:-investai_pg_pass}@db:5432/${POSTGRES_DB:-investai}
       # Task 3: AI model pricing file for cost telemetry (seeded at startup).
       - AI_PRICING_FILE=${AI_PRICING_FILE:-/app/infra/pricing.example.json}
+      # Task 3 section 4: Internal Monitoring API auth + section 7 failure mode.
+      - MONITORING_API_SECRET=${MONITORING_API_SECRET:-}
+      - MONITORING_PROM_URL=http://prometheus:9090
+      - AI_TEST_FAILURE_MODE=${AI_TEST_FAILURE_MODE:-off}
       # Trust the Russian national CA (used by T-Invest API) inside Node.
       # scripts/bootstrap-vps.sh downloads it into infra/certs/ on the host;
       # set RU_CA_BUNDLE=false in .env to disable.
@@ -211,8 +215,24 @@ services:
       - OBSERVER_PROM_URL=http://prometheus:9090
       - OBSERVER_TELEGRAM_BOT_TOKEN=${OBSERVER_TELEGRAM_BOT_TOKEN:-}
       - OBSERVER_TELEGRAM_CHAT_ID=${OBSERVER_TELEGRAM_CHAT_ID:-}
+      # Spec names (task 3 section 11); fallbacks handled in observer config.
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_REPORT_CHAT_ID=${TELEGRAM_REPORT_CHAT_ID:-}
+      - TELEGRAM_ALLOWED_USER_IDS=${TELEGRAM_ALLOWED_USER_IDS:-}
       - OBSERVER_INTERVAL_MINUTES=${OBSERVER_INTERVAL_MINUTES:-30}
-      - OBSERVER_DAILY_BUDGET_RUB=${OBSERVER_DAILY_BUDGET_RUB:-0}
+      - AI_DAILY_BUDGET_RUB=${AI_DAILY_BUDGET_RUB:-0}
+      - AI_BUDGET_WARNING_PERCENT=${AI_BUDGET_WARNING_PERCENT:-80}
+      - OBSERVER_DAILY_REPORT_TIME=${OBSERVER_DAILY_REPORT_TIME:-09:00}
+      - OBSERVER_WEEKLY_REPORT_DAY=${OBSERVER_WEEKLY_REPORT_DAY:-mon}
+      - OBSERVER_TIMEZONE=${OBSERVER_TIMEZONE:-Europe/Moscow}
+      # Observer agent (task 3 section 5).
+      - AI_OBSERVER_MODEL=${AI_OBSERVER_MODEL:-}
+      - OBSERVER_AGENT_MAX_ITERATIONS=${OBSERVER_AGENT_MAX_ITERATIONS:-6}
+      # Internal Monitoring API client (task 3 section 4).
+      - MONITORING_API_URL=http://api:3000
+      - MONITORING_API_SECRET=${MONITORING_API_SECRET:-}
+      # MonitoringIncident writes (task 3 section 8).
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-investai}:${POSTGRES_PASSWORD:-investai_pg_pass}@db:5432/${POSTGRES_DB:-investai}
       - OBSERVER_PORT=9101
       - OBSERVER_WEBHOOK_TOKEN=${OBSERVER_WEBHOOK_TOKEN:-}
       - OBSERVER_LOG_LEVEL=${OBSERVER_LOG_LEVEL:-info}

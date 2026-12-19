@@ -1,34 +1,26 @@
-# InvestAI alert rules (task 3). Only coarse, actionable alerts — the VPS is
-# tiny, so thresholds are conservative to avoid alert noise.
+# InvestAI alert rules (task 3, section 8). Thresholds follow the spec:
+# only coarse, actionable alerts. Budget 80%/100% is handled by the Observer
+# budget checker (every 5 min) — not here.
 groups:
   - name: investai-availability
     rules:
       - alert: ApiDown
         expr: up{job="investai-api"} == 0
-        for: 2m
+        for: 1m
         labels:
           severity: critical
         annotations:
           summary: "InvestAI API недоступен"
-          description: "Prometheus не может собрать метрики с API (job=investai-api) более 2 минут."
+          description: "Prometheus не может достучаться до API (job=investai-api) дольше 1 минуты."
 
-      - alert: ApiHighErrorRate
-        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.05
-        for: 5m
+      - alert: PostgresDown
+        expr: investai_db_up{service="postgres"} == 0
+        for: 30s
         labels:
           severity: critical
         annotations:
-          summary: "Высокая доля ошибок 5xx у API"
-          description: "Более 5% HTTP-запросов к API возвращают 5xx в течение 5 минут."
-
-      - alert: ApiHighLatency
-        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[10m])) by (le)) > 5
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Высокая латентность API (p95 > 5s)"
-          description: "p95 латентность HTTP-запросов превышает 5 секунд более 10 минут."
+          summary: "PostgreSQL недоступен для API"
+          description: "Проба SELECT 1 из процесса API не проходит дольше 30 секунд (investai_db_up=0)."
 
       - alert: PrometheusTargetDown
         expr: up == 0
@@ -36,45 +28,81 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Prometheus не собирает метрики с цели"
-          description: "Цель сбора метрик недоступна более 5 минут (см. лейблы job/instance)."
+          summary: "Prometheus не может достучаться до цели"
+          description: "Какая-то из целей мониторинга недоступна дольше 5 минут (см. label job/instance)."
 
   - name: investai-ai
     rules:
       - alert: AiErrorRateHigh
-        expr: sum(increase(ai_errors_total[30m])) > 10
+        expr: >-
+          sum(increase(ai_model_calls_total{status="error"}[5m]))
+          / clamp_min(sum(increase(ai_model_calls_total[5m])), 10) > 0.1
         for: 0m
         labels:
-          severity: warning
+          severity: critical
         annotations:
-          summary: "Растут ошибки ИИ-вызовов"
-          description: "Более 10 ошибок вызовов моделей/инструментов за 30 минут."
+          summary: "Доля ошибок AI-вызовов выше 10%"
+          description: "За 5 минут доля ошибочных AI-вызовов превысила 10% (порог срабатывает при минимум 10 вызовах)."
 
-      - alert: AgentToolErrors
-        expr: sum(increase(agent_tool_calls_total{status="error"}[30m])) > 5
+      - alert: AiProviderAvailabilityErrors
+        expr: >-
+          sum(increase(ai_errors_total{errorType=~"AI_PROVIDER_UNAVAILABLE|AI_UNAVAILABLE|AGENT_LLM_PROVIDER_UNAVAILABLE|AGENT_LLM_UNAVAILABLE|EMBEDDINGS_UNAVAILABLE"}[10m])) >= 3
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Три и более ошибок доступности AI-провайдера"
+          description: "За 10 минут накопилось 3+ ошибок доступности провайдера (таймауты/недоступность)."
+
+      - alert: AiHighLatency
+        expr: >-
+          histogram_quantile(0.95, sum(rate(ai_latency_seconds_bucket[10m])) by (le)) > 15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P95 латентности AI-вызовов выше 15 секунд"
+          description: "p95 длительности AI-вызовов превышает 15 секунд на протяжении 10 минут."
+
+      - alert: RagErrorRateHigh
+        expr: >-
+          sum(increase(rag_searches_total{status="error"}[15m]))
+          / clamp_min(sum(increase(rag_searches_total[15m])), 5) > 0.2
         for: 0m
         labels:
           severity: warning
         annotations:
-          summary: "Ошибки инструментов агента"
-          description: "Более 5 неудачных вызовов инструментов агента за 30 минут."
+          summary: "Доля ошибок RAG-поиска выше 20%"
+          description: "За 15 минут доля ошибок векторного поиска превысила 20%."
 
   - name: investai-host
     rules:
-      - alert: HostMemoryPressure
-        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85
+      - alert: HostCpuHigh
+        expr: >-
+          100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
         for: 10m
         labels:
-          severity: critical
+          severity: warning
         annotations:
-          summary: "Нехватка памяти на VPS"
-          description: "Использование RAM превышает 85% более 10 минут — риск OOM."
+          summary: "Загрузка CPU VPS выше 85%"
+          description: "Средняя загрузка CPU держится выше 85% на протяжении 10 минут."
 
-      - alert: HostDiskPressure
-        expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) * 100 > 90
-        for: 15m
+      - alert: HostMemoryHigh
+        expr: >-
+          100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 5m
         labels:
           severity: critical
         annotations:
+          summary: "Занято больше 90% RAM на VPS"
+          description: "Использование памяти превышает 90% дольше 5 минут — риск OOM."
+
+      - alert: HostDiskLow
+        expr: >-
+          100 * (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) < 15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
           summary: "Заполняется диск на VPS"
-          description: "Использование корневого раздела превышает 90% более 15 минут."
+          description: "Свободно меньше 15% места на корневом разделе дольше 10 минут."
