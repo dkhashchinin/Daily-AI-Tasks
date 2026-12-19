@@ -1,0 +1,67 @@
+name: Mobile Android build
+
+# Builds a debuggable APK via EAS Build (preview profile) and uploads it as a
+# workflow artifact. Requires the EXPO_TOKEN repository secret
+# (Expo account -> Access Tokens).
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["mobile-v*"]
+
+concurrency:
+  group: mobile-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: EAS APK (preview)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Enable corepack (pnpm)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Run mobile checks
+        run: |
+          pnpm --filter @investai/mobile typecheck
+          pnpm --filter @investai/mobile test
+
+      - name: Build APK (preview profile)
+        working-directory: apps/mobile
+        run: eas build --platform android --profile preview --non-interactive --no-wait
+
+      - name: Wait for build and download APK
+        working-directory: apps/mobile
+        run: |
+          BUILD_URL=$(eas build:list --platform android --profile preview --limit 1 --json --non-interactive | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d)[0].logDownloadUrl||JSON.parse(d)[0].artifacts.buildUrl))")
+          echo "Build URL: $BUILD_URL"
+          # Poll EAS until the build finishes (up to 30 minutes)
+          for i in $(seq 1 60); do
+            STATUS=$(eas build:list --platform android --profile preview --limit 1 --json --non-interactive | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d)[0].status))")
+            echo "Status: $STATUS ($i/60)"
+            if [ "$STATUS" = "FINISHED" ]; then break; fi
+            if [ "$STATUS" = "ERRORED" ] || [ "$STATUS" = "CANCELED" ]; then exit 1; fi
+            sleep 30
+          done
+          APK_URL=$(eas build:list --platform android --profile preview --limit 1 --json --non-interactive | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d)[0].artifacts.buildUrl))")
+          curl -fL "$APK_URL" -o investai-preview.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: investai-preview-apk
+          path: apps/mobile/investai-preview.apk
