@@ -99,6 +99,7 @@ git checkout -q -B "$BRANCH" "$new_sha"
 
 if [ -z "$api_changed" ] && [ -z "$web_changed" ] && [ -z "$observer_changed" ] && [ -z "$caddy_changed" ]; then
   echo "no image-relevant changes; restarting containers only"
+  cd "$APP_DIR"
   docker compose --profile monitoring up -d --remove-orphans
   for i in $(seq 1 24); do
     if curl -fsS http://127.0.0.1/api/v1/health >/dev/null; then
