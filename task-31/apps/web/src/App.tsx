@@ -18,6 +18,7 @@ type LoadState =
 
 export default function App() {
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [listsKey, setListsKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,8 +60,8 @@ export default function App() {
             sectorAllocation={loadState.data.summary.sectorAllocation}
           />
           <PositionsTable data={loadState.data} />
-          <ChatPanel />
-          <UserLists />
+          <ChatPanel onActionResolved={() => setListsKey((k) => k + 1)} />
+          <UserLists refreshKey={listsKey} />
           <AnalysisPanel />
         </main>
       )}

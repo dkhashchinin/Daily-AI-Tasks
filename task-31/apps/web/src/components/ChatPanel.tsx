@@ -81,7 +81,7 @@ function ConfirmationCard({
   );
 }
 
-export function ChatPanel() {
+export function ChatPanel({ onActionResolved }: { onActionResolved?: () => void }) {
   const [entries, setEntries] = useState<ChatEntry[]>([
     {
       id: "welcome",
@@ -153,6 +153,7 @@ export function ChatPanel() {
           { id: `a-${Date.now()}`, role: "assistant", text: res.agentMessage || res.message },
         ]);
         setConfirmState(null);
+        onActionResolved?.();
       } catch (err) {
         const message =
           err instanceof ApiError || err instanceof Error
@@ -162,7 +163,7 @@ export function ChatPanel() {
         setConfirmState(null);
       }
     },
-    [confirmState],
+    [confirmState, onActionResolved],
   );
 
   const quick = [

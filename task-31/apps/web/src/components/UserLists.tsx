@@ -15,7 +15,7 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
 }
 
-export function UserLists() {
+export function UserLists({ refreshKey = 0 }: { refreshKey?: number }) {
   const [state, setState] = useState<ListsState>({ status: "loading" });
 
   useEffect(() => {
@@ -30,7 +30,7 @@ export function UserLists() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (state.status !== "loaded") return null;
 
