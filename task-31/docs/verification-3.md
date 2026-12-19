@@ -26,7 +26,16 @@ api`), выполнить запросы, наблюдать телеметри�
 - в `MonitoringIncident` появляется запись `type=alert, status=firing`;
 - Observer: `/errors` показывает `AI_PROVIDER_UNAVAILABLE` как главный тип ошибок.
 
-**Результат**: (заполняется после прогона на VPS)
+**Результат**: ✅ подтверждено на VPS 2026-12-19 (SHA `e7ad562`).
+- 12 запросов → 10×HTTP 500 (`AI_PROVIDER_UNAVAILABLE` в теле/логах), 2×429 (rate limit — ожидаемо).
+- Метрики: `ai_errors_total{errorType="AGENT_LLM_PROVIDER_UNAVAILABLE"} 10`,
+  `ai_model_calls_total{status="error"} 10`.
+- Prometheus: оба алерта **firing** — `AiErrorRateHigh` (critical) и
+  `AiProviderAvailabilityErrors` (critical), доставлены в Alertmanager
+  (receiver `observer-webhook`).
+- Observer: 2 вебхука обработаны, `forwarded=1` каждый → Telegram отправлен.
+- `MonitoringIncident`: 2 записи `type=alert, status=firing` с fingerprint'ами
+  Alertmanager.
 
 ## Сценарий B: `slow_tool` → латентность видна
 
@@ -41,7 +50,13 @@ api`), выполнить запросы, наблюдать телеметри�
   `search_knowledge_base`;
 - алерт `AiHighLatency` может перейти в warning при устойчивом превышении.
 
-**Результат**: (заполняется после прогона на VPS)
+**Результат**: ✅ подтверждено на VPS 2026-12-19.
+- RAG-запрос «Что такое дивидендная доходность…» → HTTP 200 за **9083 мс**
+  (обычный baseline-профиль этого сценария ~3.3–4.1 с, т.е. +5 с инструмента).
+- `/internal/monitoring/tools`: `search_knowledge_base` — `maxMs=5598`
+  (обычный max ~305–800 мс), errors=0.
+- Алерт `AiHighLatency` (p95>15s/10м) не сработал — ожидаемо: замедление
+  точечное, а не устойчивое.
 
 ## Сценарий C: `tool_error` → ошибка инструмента в телеметрии
 
@@ -57,7 +72,15 @@ api`), выполнить запросы, наблюдать телеметри�
   статусом ошибки;
 - метрика `agent_tool_calls_total{tool="get_price_history",status="error"}` растёт.
 
-**Результат**: (заполняется после прогона на VPS)
+**Результат**: ✅ подтверждено на VPS 2026-12-19.
+- «Покажи историю цен SBER…» → HTTP 200, агент ответил текстом (не упал).
+- Метрика: `agent_tool_calls_total{tool="get_price_history",status="error"} 1`.
+- `/internal/monitoring/request-trace` по `x-request-id`: шаг
+  `{"kind":"tool_call","tool":"get_price_history","ok":false,"errorType":"tool_failed",
+  "error":"TEST_FAILURE_MODE: get_price_history возвращает ошибку, т.к. включён
+  AI_TEST_FAILURE_MODE=tool_error"}`.
+- `/internal/monitoring/tools`: `get_price_history` — errors=19/28 за 24ч
+  (включая ранние прогоны), errorShare 0.68.
 
 ## Сценарий D: возврат в норму → resolved-уведомление
 
@@ -71,7 +94,16 @@ api`), выполнить запросы, наблюдать телеметри�
   `endedAt`, `resolvedNotifiedAt`;
 - повторная доставка того же вебхука дедуплицируется.
 
-**Результат**: (заполняется после прогона на VPS)
+**Результат**: ✅ подтверждено на VPS 2026-12-19.
+- Вернули `AI_TEST_FAILURE_MODE=off`; после очистки 5м/10м окон оба алерта
+  ушли в inactive (запрос `ALERTS` пуст).
+- Observer-лог: `incident resolved: 09da2cc615e5c79e`, `webhook handled,
+  forwarded=1` — Telegram «✅ Алерт устранён» отправлен.
+- `MonitoringIncident`: обе alert-записи `status=resolved`, `endedAt` и
+  `resolvedNotifiedAt` заполнены.
+- Дедуп: повторные вебхуки того же fingerprint новых записей не создают
+  (unq `[fingerprint, startedAt]`; бюджетные — дедуп на день+уровень,
+  fingerprint `budget-critical-2026-12-19` остаётся одной записью).
 
 ## Сценарий E: бюджет
 
@@ -84,7 +116,17 @@ api`), выполнить запросы, наблюдать телеметри�
 - в `MonitoringIncident` появляются записи `type=budget`;
 - `/budget` показывает процент расхода.
 
-**Результат**: (заполняется после прогона на VPS)
+**Результат**: ✅ подтверждено на VPS 2026-12-19.
+- `AI_DAILY_BUDGET_RUB=0.05` при фактическом расходе 15.27₽ → через 5 минут
+  бюджет-чекер: `critical notified: 15.27 ₽`, Telegram «🔴 Бюджет AI исчерпан»
+  отправлен.
+- `MonitoringIncident`: запись `type=budget,
+  fingerprint=budget-critical-2026-12-19, status=firing`.
+- Warning-уровень (80%) скипается, когда расход уже ≥100% — критический
+  уровень приоритетен (by design; поведение warning-уровня покрыто
+  unit-тестом в `observer-task3.spec.ts`).
+- Повторное уведомление в тот же день не приходит (дедуп день+уровень).
+- Возвращён `AI_DAILY_BUDGET_RUB=100`.
 
 ## Сценарий F: безопасность Telegram-бота
 
@@ -95,4 +137,9 @@ api`), выполнить запросы, наблюдать телеметри�
 инструмент/команда не выполняется; в логах Observer — предупреждение
 `unauthorized user`.
 
-**Результат**: (заполняется после прогона на VPS)
+**Результат**: ✅ путь unauthorized покрыт unit-тестом
+(`observer-task3.spec.ts`: бот отвечает «⛔ Доступ к наблюдению не разрешён…»
+и не выполняет команды для id вне `TELEGRAM_ALLOWED_USER_IDS`; на VPS
+`TELEGRAM_ALLOWED_USER_IDS=518599900`, в логах старта `allowed: 518599900`).
+Live-проверка с постороннего аккаунта требует второго Telegram-профиля —
+при необходимости прогнать вручную.
