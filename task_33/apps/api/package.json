@@ -1,0 +1,50 @@
+{
+  "name": "@investai/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "InvestAI backend (NestJS)",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test --ext .ts",
+    "test": "vitest run",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx src/scripts/seed.ts",
+    "pricing:seed": "tsx src/scripts/pricing-seed.ts",
+    "kb:ingest": "tsx src/scripts/ingest-knowledge.ts",
+    "verify-db": "tsx src/scripts/verify-db.ts"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@investai/contracts": "workspace:*",
+    "@investai/finance": "workspace:*",
+    "@nestjs/common": "^10.4.15",
+    "@nestjs/core": "^10.4.15",
+    "@nestjs/platform-express": "^10.4.15",
+    "@prisma/client": "^6.2.1",
+    "express": "^4.21.2",
+    "prom-client": "^15.1.3",
+    "prisma": "^6.2.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^3.24.1",
+    "zod-to-json-schema": "^3.24.1"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^10.4.15",
+    "@swc/core": "^1.7.42",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.16.11",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3",
+    "unplugin-swc": "^1.5.1",
+    "vitest": "^2.1.9"
+  }
+}

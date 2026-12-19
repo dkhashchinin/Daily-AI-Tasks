@@ -1,0 +1,69 @@
+{
+  "uid": "investai-ai-economics",
+  "title": "InvestAI AI Economics",
+  "tags": ["investai"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": { "from": "now-7d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Расход ИИ, ₽/день (по моделям)",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_cost_rub_total[24h])) by (model)", "legendFormat": "{{model}}", "refId": "A" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Расход ИИ за 30 дней, ₽",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_cost_rub_total[30d]))", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "currencyRUB", "decimals": 2 }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "title": "Токены за 24ч (вход/выход/кэш)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_tokens_total{direction=\"input\"}[24h]))", "legendFormat": "вход", "refId": "A" },
+        { "expr": "sum(increase(ai_tokens_total{direction=\"output\"}[24h]))", "legendFormat": "выход", "refId": "B" },
+        { "expr": "sum(increase(ai_tokens_total{direction=\"cached\"}[24h]))", "legendFormat": "кэш", "refId": "C" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Вызовы моделей за 24ч",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_model_calls_total[24h]))", "refId": "A" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Последние ИИ-вызовы (метаданные)",
+      "type": "table",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 13 },
+      "datasource": { "type": "postgres", "uid": "investai-postgres" },
+      "targets": [
+        {
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT created_at, model, call_type, source, status, input_tokens, output_tokens, cached_tokens, cost_total_rub, latency_ms, error_type FROM ai_model_call ORDER BY created_at DESC LIMIT 50"
+        }
+      ]
+    }
+  ]
+}

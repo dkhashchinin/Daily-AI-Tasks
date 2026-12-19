@@ -1,0 +1,29 @@
+# Grafana datasources (task 3). Provisioned automatically on container start.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: investai-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+
+  # Telemetry tables (AiRequest, AiModelCall, ...) live in the same Postgres;
+  # read-only user via POSTGRES_MONITORING_USER if configured, otherwise the
+  # regular credentials (password comes from the .env on the VPS).
+  - name: PostgreSQL
+    uid: investai-postgres
+    type: postgres
+    access: proxy
+    url: db:5432
+    database: ${POSTGRES_DB}
+    user: ${POSTGRES_USER}
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+      database: ${POSTGRES_DB}
+    editable: false

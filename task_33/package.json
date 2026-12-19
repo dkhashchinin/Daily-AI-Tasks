@@ -1,0 +1,39 @@
+{
+  "name": "investai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "InvestAI - personal AI analyst for investment portfolios",
+  "packageManager": "pnpm@10.15.1",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:api": "pnpm --filter @investai/api test",
+    "test:finance": "pnpm --filter @investai/finance test",
+    "smoke": "bash scripts/smoke.sh"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react": "^7.37.2",
+    "eslint-plugin-react-hooks": "^4.6.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.6.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp",
+      "@swc/core",
+      "unrs-resolver",
+      "workerd",
+      "framer-motion"
+    ]
+  }
+}

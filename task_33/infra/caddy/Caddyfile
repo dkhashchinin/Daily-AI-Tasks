@@ -1,0 +1,26 @@
+# The site address comes from the DOMAIN environment variable (see
+# docker-compose.yml). Default ":80" serves plain HTTP; setting
+# DOMAIN=example.com in .env enables automatic HTTPS certificates.
+{$DOMAIN} {
+	encode gzip
+
+	# API requests (the NestJS app binds PORT=3000 with the /api/v1 prefix)
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	# Task 3: Grafana dashboard behind basic auth. The value of
+	# GRAFANA_BASIC_AUTH is "user bcrypt-hash" (see docker-compose.yml);
+	# {$GRAFANA_BASIC_AUTH} is substituted from the environment at parse time.
+	handle /grafana/* {
+		basic_auth {
+			{$GRAFANA_BASIC_AUTH}
+		}
+		reverse_proxy grafana:3000
+	}
+
+	# Everything else is the static web app (nginx on 8080)
+	handle {
+		reverse_proxy web:8080
+	}
+}

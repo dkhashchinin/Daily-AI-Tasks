@@ -1,0 +1,25 @@
+# InvestAI Alertmanager (task 3). Everything goes to the Observer webhook;
+# the Observer formats and forwards alerts to Telegram. Deduplication and
+# repeat pacing happen here AND in the Observer (fingerprint-based).
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: observer-webhook
+  group_by: ["alertname", "instance"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: observer-webhook
+      repeat_interval: 1h
+
+receivers:
+  - name: observer-webhook
+    webhook_configs:
+      # OBSERVER_WEBHOOK_TOKEN, when set, is expected as Bearer token.
+      - url: "http://observer:9101/alerts"
+        send_resolved: true
+        max_alerts: 10

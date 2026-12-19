@@ -1,0 +1,312 @@
+// InvestAI data model (task 2).
+//
+// Single demo user: the product has no registration. All user-owned rows are
+// scoped to the fixed DEMO_USER_ID ("00000000-0000-4000-8000-000000000001")
+// created idempotently by the seed script. See docs/architecture.md.
+//
+// The pgvector column (KnowledgeChunk.embedding) is declared as Unsupported:
+// Prisma does not model vector ops, so inserts/search go through $executeRaw /
+// $queryRaw. The column is created by the SQL migration with dimension
+// EMBEDDING_DIMENSIONS (default 1536); src/scripts/verify-db.ts fails with a
+// clear error when the column dimension does not match the environment.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id
+  displayName  String
+  createdAt    DateTime       @default(now())
+  watchlist    WatchlistItem[]
+  notes        Note[]
+  priceAlerts  PriceAlert[]
+  chatSessions ChatSession[]
+  pendingActions PendingAction[]
+}
+
+model WatchlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker    String
+  name      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, ticker])
+  @@index([userId, createdAt])
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model PriceAlert {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker         String
+  name           String
+  /// "above" | "below"
+  direction      String
+  /// Alert trigger price in minor units (kopecks for RUB).
+  priceMinor     Int
+  currency       String
+  /// "active" (no triggering engine in task 2 — creation only).
+  status         String   @default("active")
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model ChatSession {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  createdAt DateTime      @default(now())
+  messages  ChatMessage[]
+  pendingActions PendingAction[]
+
+  @@index([userId, createdAt])
+}
+
+model ChatMessage {
+  id            String      @id @default(uuid())
+  sessionId     String
+  session       ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// "user" | "assistant"
+  role          String
+  content       String      @db.Text
+  /// JSON array of AgentToolCallSummary for assistant messages.
+  toolCallsJson String?
+  createdAt     DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+model PendingAction {
+  id           String      @id @default(uuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId    String?
+  session      ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  tool         String
+  /// Tool arguments as JSON string (re-validated on confirm).
+  argsJson     String      @db.Text
+  /// Human-readable description shown on the confirmation card.
+  description  String
+  /// "pending" | "executing" | "executed" | "cancelled" | "expired" | "failed"
+  status       String      @default("pending")
+  /// Execution result as JSON (kept for idempotent re-confirm).
+  resultJson   String?
+  error        String?
+  expiresAt    DateTime
+  executedAt   DateTime?
+  createdAt    DateTime    @default(now())
+
+  @@index([userId, status])
+  @@index([sessionId])
+}
+
+model ToolCallLog {
+  id              String   @id @default(uuid())
+  toolName        String
+  /// Tool arguments as JSON string.
+  argsJson        String   @db.Text
+  ok              Boolean
+  error           String?
+  durationMs      Int
+  requestId       String
+  /// Link to the parent AiRequest (task 3 telemetry); null for legacy rows.
+  aiRequestId     String?
+  aiRequest       AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+  /// "success" | "error" (mirrors `ok`; kept for Prometheus-aligned queries).
+  status          String?
+  /// Coarse error class (tool_not_found | invalid_args | tool_failed | ...);
+  /// never contains message contents.
+  errorType       String?
+  sessionId       String?
+  pendingActionId String?
+  createdAt       DateTime @default(now())
+
+  @@index([toolName])
+  @@index([requestId])
+  @@index([createdAt])
+  @@index([aiRequestId])
+}
+
+model KnowledgeDocument {
+  id          String          @id @default(uuid())
+  /// Stable slug, e.g. "my-investment-strategy".
+  slug        String          @unique
+  title       String
+  sourcePath  String
+  /// Hash of the source content at ingestion time.
+  contentHash String
+  chunkCount  Int             @default(0)
+  ingestedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  chunks      KnowledgeChunk[]
+}
+
+model KnowledgeChunk {
+  id         String             @id @default(uuid())
+  documentId String
+  document   KnowledgeDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  /// Chunk order within the document (0-based).
+  idx        Int
+  content    String             @db.Text
+  /// pgvector column; dimension fixed by migration (EMBEDDING_DIMENSIONS).
+  embedding  Unsupported("vector")?
+  createdAt  DateTime           @default(now())
+
+  @@unique([documentId, idx])
+  @@index([documentId])
+}
+
+// ---------------------------------------------------------------------------
+// Task 3: AI telemetry. Metadata only — never prompt/response/user content.
+// ---------------------------------------------------------------------------
+
+/// Aggregate of one user-facing AI request (analysis or one agent chat turn).
+/// Created at request start with status "running" and finalized on completion.
+model AiRequest {
+  id             String         @id @default(uuid())
+  createdAt      DateTime       @default(now())
+  /// web | mobile | telegram | baseline | test
+  source         String
+  /// agent | analysis | observer
+  callType       String
+  /// running | success | error
+  status         String         @default("running")
+  totalLatencyMs Int?
+  totalCostRub   Float?
+  modelCallCount Int            @default(0)
+  toolCallCount  Int            @default(0)
+  /// Coarse error class of the first failed call (AI_TIMEOUT, ...).
+  errorType      String?
+  /// HTTP x-request-id of the originating request; links the trace endpoint
+  /// to the request id the client saw.
+  httpRequestId  String?
+
+  modelCalls     AiModelCall[]
+  toolCalls      ToolCallLog[]
+  ragSearches    RagSearchLog[]
+
+  @@index([createdAt])
+  @@index([callType, createdAt])
+  @@index([status])
+  @@index([httpRequestId])
+}
+
+/// One generative call (chat completion or embeddings) to a model provider.
+model AiModelCall {
+  id             String     @id @default(uuid())
+  aiRequestId    String?
+  request        AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now())
+  provider       String
+  model          String
+  /// agent | analysis | embedding | observer
+  callType       String
+  /// web | mobile | telegram | baseline | test
+  source         String
+  inputTokens    Int?
+  outputTokens   Int?
+  /// Prompt tokens served from the provider cache, when reported.
+  cachedTokens   Int?
+  costInputRub   Float?
+  costOutputRub  Float?
+  costTotalRub   Float?
+  /// calculated | unknown (no tariff found — cost stays null)
+  costStatus     String     @default("unknown")
+  latencyMs      Int
+  /// success | error
+  status         String
+  /// Coarse error class (AI_TIMEOUT, AI_UNAVAILABLE, ...), no message body.
+  errorType      String?
+  /// Short error description without secrets or prompt/response content.
+  errorMessage   String?
+  /// 1-based attempt number for this call.
+  attempt        Int        @default(1)
+  /// 0-based agent loop iteration when applicable.
+  agentIteration Int?
+
+  @@index([createdAt])
+  @@index([model, callType])
+  @@index([aiRequestId])
+  @@index([status])
+}
+
+/// Metadata of one vector search; never the query text or chunk content.
+model RagSearchLog {
+  id                  String     @id @default(uuid())
+  aiRequestId         String?
+  request             AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+  createdAt           DateTime   @default(now())
+  durationMs          Int
+  embeddingLatencyMs  Int
+  chunksReturned      Int
+  /// Total characters of returned context (size only, not the text itself).
+  contextChars        Int
+  /// success | error
+  status              String
+
+  @@index([createdAt])
+  @@index([aiRequestId])
+}
+
+/// Price per 1M tokens in RUB at a point in time. Costs are frozen at call
+/// time against the tariff effective then; history is never recalculated.
+model ModelPricing {
+  id                 String   @id @default(uuid())
+  model              String
+  provider           String
+  priceInputPer1M    Float
+  priceOutputPer1M   Float
+  priceCachedPer1M   Float?
+  priceEmbeddingPer1M Float?
+  currency           String   @default("RUB")
+  effectiveFrom      DateTime
+  /// Where the price came from (provider price page, manual entry, ...).
+  source             String
+  createdAt          DateTime @default(now())
+
+  @@unique([model, effectiveFrom])
+  @@index([model])
+}
+
+/// Monitoring incident (task 3, section 8): one row per alert episode.
+/// Written ONLY by the Observer service via raw SQL — it never touches the
+/// product tables. Re-firing of the same fingerprint is de-duplicated in code.
+model MonitoringIncident {
+  id                 String    @id @default(uuid())
+  /// Alert name or "budget" for the Observer budget checker.
+  type               String
+  /// Alertmanager fingerprint (or day+level for budget alerts).
+  fingerprint        String
+  /// firing | resolved
+  status             String
+  startedAt          DateTime
+  endedAt            DateTime?
+  /// Resolved notification delivery timestamp (when sent).
+  resolvedNotifiedAt DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@unique([fingerprint, startedAt])
+  @@index([status])
+  @@index([type])
+}
