@@ -86,31 +86,29 @@ function Main() {
   } | null>(null);
   const [listsError, setListsError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadLists = useCallback(async () => {
     setListsError(null);
-    Promise.all([api.getWatchlist(), api.getNotes(), api.getPriceAlerts()])
-      .then(([watchlist, notes, alerts]) => {
-        if (cancelled) return;
-        setLists({
-          watchlist: watchlist.items.map((i) => ({ ticker: i.ticker, name: i.name })),
-          notes: notes.items.map((i) => ({ title: i.title, body: i.body })),
-          alerts: alerts.items.map((i) => ({
-            ticker: i.ticker,
-            name: i.name,
-            direction: i.direction,
-            priceMinor: i.price.amountMinor,
-            currency: i.price.currency,
-          })),
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setListsError("Данные помощника недоступны.");
+    try {
+      const [watchlist, notes, alerts] = await Promise.all([api.getWatchlist(), api.getNotes(), api.getPriceAlerts()]);
+      setLists({
+        watchlist: watchlist.items.map((i) => ({ ticker: i.ticker, name: i.name })),
+        notes: notes.items.map((i) => ({ title: i.title, body: i.body })),
+        alerts: alerts.items.map((i) => ({
+          ticker: i.ticker,
+          name: i.name,
+          direction: i.direction,
+          priceMinor: i.price.amountMinor,
+          currency: i.price.currency,
+        })),
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [listsKey]);
+    } catch {
+      setListsError("Данные помощника недоступны.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLists();
+  }, [loadLists, listsKey]);
 
   const loadPortfolio = useCallback(async (silent: boolean) => {
     if (silent) {
@@ -233,7 +231,7 @@ function Main() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void loadPortfolio(true)}
+            onRefresh={() => void Promise.all([loadPortfolio(true), loadLists()])}
             tintColor={palette.accent}
           />
         }
