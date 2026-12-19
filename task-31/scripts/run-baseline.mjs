@@ -71,11 +71,11 @@ async function enrichWithTrace(row) {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return;
-    const trace = await res.json();
-    row.costRub = trace.request?.totalCostRub ?? null;
-    row.modelCalls = trace.request?.modelCallCount ?? null;
-    row.toolCalls = trace.request?.toolCallCount ?? null;
-    row.status = trace.request?.status ?? null;
+const trace = await res.json();
+row.costRub = trace.totalCostRub ?? null;
+row.modelCalls = trace.modelCallCount ?? null;
+row.toolCalls = trace.toolCallCount ?? null;
+row.status = trace.status ?? null;
   } catch {
     // attribution is best-effort
   }
