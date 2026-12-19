@@ -11,5 +11,8 @@ config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(workspaceRoot, "node_modules"),
 ];
+// Keep entry resolution relative to the app folder, not the workspace root
+// (the workspace root has no index.ts, which breaks export:embed).
+config.server = { ...config.server, unstable_serverRoot: projectRoot };
 
 module.exports = config;
