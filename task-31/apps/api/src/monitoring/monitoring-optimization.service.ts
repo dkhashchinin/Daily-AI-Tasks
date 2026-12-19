@@ -113,9 +113,11 @@ export class MonitoringOptimizationService {
       this.monitoring.aiUsage(win),
     ]);
 
-    // The Day-33 baseline exercised the analysis endpoint; use its row (or
-    // the slowest call type as a fallback) for the latency comparison.
-    const analysisRow = this.pickLatencyRow(currentLatency, "analysis");
+    // The Day-33 baseline measured /agent/chat (callType "agent"); prefer
+    // that row, falling back to the analysis endpoint row when only analysis
+    // traffic exists in the window.
+    const analysisRow =
+      this.pickLatencyRow(currentLatency, "agent") ?? this.pickLatencyRow(currentLatency, "analysis");
     const avgCost = typeof currentUsage["avgCostPerRequestRub"] === "number" ? currentUsage["avgCostPerRequestRub"] : null;
     const current = {
       window: { from, to },
