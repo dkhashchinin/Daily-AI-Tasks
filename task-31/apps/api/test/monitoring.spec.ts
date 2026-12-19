@@ -151,7 +151,7 @@ describe("MonitoringService.aiUsage", () => {
     const prisma = makePrismaDouble(BASE_FIXTURES);
     const service = new MonitoringService(prisma as never, makeConfig());
     const out = (await service.aiUsage(parseWindow("2026-12-19T00:00:00Z", "2026-12-19T12:00:00Z"))) as {
-      totals: { calls: number; inputTokens: number };
+      totals: { calls: number; inputTokens: number; outputTokens: number; cachedTokens: number };
       byModel: Array<{ model: string; calls: number }>;
     };
     expect(out.totals.calls).toBe(4);
@@ -394,15 +394,13 @@ describe("MonitoringGuard", () => {
   }
 
   it("disables the API when the secret is not configured", () => {
-    const config = Object.create(ConfigService.prototype) as ConfigService;
-    config.env = { MONITORING_API_SECRET: "" } as ConfigService["env"];
+    const config = { env: { MONITORING_API_SECRET: "" } } as unknown as ConfigService;
     const guard = new MonitoringGuard(config);
     expect(() => guard.canActivate(fakeContext("anything"))).toThrow();
   });
 
   it("rejects a wrong secret and accepts the right one", () => {
-    const config = Object.create(ConfigService.prototype) as ConfigService;
-    config.env = { MONITORING_API_SECRET: "s3cret" } as ConfigService["env"];
+    const config = { env: { MONITORING_API_SECRET: "s3cret" } } as unknown as ConfigService;
     const guard = new MonitoringGuard(config);
     expect(() => guard.canActivate(fakeContext("wrong"))).toThrow();
     expect(guard.canActivate(fakeContext("s3cret"))).toBe(true);

@@ -144,7 +144,7 @@ function buildTools(api: InternalApiClient): ToolDefinition[] {
           },
         },
       },
-      run: (args) => api.get("request-trace", { id: args.requestId ?? "" }),
+      run: (args) => api.get("request-trace", { requestId: args.requestId ?? "" }),
     },
     {
       spec: {

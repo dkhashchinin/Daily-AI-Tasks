@@ -12,9 +12,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = join(root, "reports", "baseline");
+const outDir = process.env.BASELINE_OUT_DIR ?? join(root, "reports", "baseline");
 
 const API_URL = (process.env.BASELINE_API_URL ?? "http://localhost:3000/api/v1").replace(/\/+$/, "");
 const INTERNAL_URL = (process.env.BASELINE_INTERNAL_URL ?? "").replace(/\/+$/, "");
@@ -48,7 +49,7 @@ async function runScenario(scenario, run) {
     const res = await fetch(`${API_URL}/agent/chat`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-request-source": "baseline" },
-      body: JSON.stringify({ message: scenario.prompt, sessionId: `baseline-${scenario.id}-${run}` }),
+      body: JSON.stringify({ message: scenario.prompt, sessionId: randomUUID() }),
       signal: AbortSignal.timeout(120_000),
     });
     httpStatus = res.status;
@@ -66,7 +67,7 @@ async function runScenario(scenario, run) {
 async function enrichWithTrace(row) {
   if (!INTERNAL_URL || !SECRET || !row.requestId) return;
   try {
-    const res = await fetch(`${INTERNAL_URL}/internal/monitoring/request-trace?id=${encodeURIComponent(row.requestId)}`, {
+    const res = await fetch(`${INTERNAL_URL}/internal/monitoring/request-trace?requestId=${encodeURIComponent(row.requestId)}`, {
       headers: { "x-monitoring-secret": SECRET },
       signal: AbortSignal.timeout(15_000),
     });
