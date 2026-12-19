@@ -52,6 +52,18 @@
 | Web `vite build` | ✅ 223.6 kB JS (gzip 66 kB) с чатом и списками |
 | Mobile `tsc --noEmit` | ✅ чат-компонент компилируется, тот же api-client |
 
+## Проверено на проде (2026-12-19, push → pull-to-deploy)
+
+| Проверка | Результат |
+|---|---|
+| Деплой нового стека на VPS (сервис `db` + миграция + seed + KB-ingest в entrypoint) | ✅ `docker compose build api` + `up -d` (RAM VPS 894 МБ — сборка выполнялась вручную с `NODE_OPTIONS=--max-old-space-size=512`; попутно исправлен `.dockerignore`, который исключал `docs/knowledge-base` из контекста сборки — `c3f1c3d`) |
+| `/api/v1/health` | ✅ `{"status":"ok","dataMode":"live"}`, uptime растёт |
+| `GET /watchlist`, `/notes`, `/alerts` | ✅ 200, `{"items":[]}` до действий |
+| **Сценарий 1** (убыточные акции) | ✅ `get_positions` → честный ответ «в портфеле нет убыточных акций» (live-портфель весь в плюсе; на mock-портфеле выводит 3 худших) |
+| **Сценарий 2** (стратегия через RAG) | ✅ `get_portfolio` + `search_knowledge_base` + `calculate_allocation` → анализ по правилам базы знаний со ссылками [1][2] (OZON 97.9% > 15% и т.д.), ~8 с |
+| **Сценарий 4** (watchlist с подтверждением) | ✅ «Добавь Лукойл» → PendingAction `add_to_watchlist` («НЕ выполнено»), confirm → `executed`, `GET /watchlist` → `["LKOH"]` |
+| **Сценарий 5** (несуществующий тикер) | ✅ «ABCXYZ» → уточняющий вопрос, PendingAction не создан, выдумок нет |
+
 ## Демо-сценарии (ручная проверка на проде)
 
 Базовый URL: `http://77.95.201.172` (через Caddy), префикс API `/api/v1`.
