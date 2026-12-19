@@ -59,6 +59,8 @@ export interface ApiClientConfig {
   fetchImpl?: typeof fetch;
   /** Request timeout in milliseconds. Default 30000. */
   timeoutMs?: number;
+  /** Client platform reported to the server telemetry as the `x-client` header. */
+  clientPlatform?: "web" | "mobile";
 }
 
 interface RequestOptions {
@@ -72,6 +74,7 @@ export class ApiClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly clientPlatform?: string;
 
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.trim().replace(/\/+$/, "");
@@ -85,6 +88,7 @@ export class ApiClient {
       throw new Error("ApiClient: fetch is not available in this environment");
     }
     this.timeoutMs = config.timeoutMs ?? 30_000;
+    this.clientPlatform = config.clientPlatform;
   }
 
   /** GET /api/v1/health */
@@ -186,6 +190,7 @@ export class ApiClient {
         headers: {
           Accept: "application/json",
           ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(this.clientPlatform ? { "x-client": this.clientPlatform } : {}),
         },
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,

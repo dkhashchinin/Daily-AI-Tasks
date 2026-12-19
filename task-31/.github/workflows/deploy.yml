@@ -36,7 +36,8 @@ jobs:
             git fetch --all
             git checkout --force ${{ github.sha }}
             docker compose build
-            docker compose up -d --remove-orphans
+            # --profile monitoring starts the task-3 monitoring stack too.
+            docker compose --profile monitoring up -d --remove-orphans
             for i in $(seq 1 30); do
               if curl -fsS http://127.0.0.1/api/v1/health > /dev/null; then
                 echo "Healthcheck OK"

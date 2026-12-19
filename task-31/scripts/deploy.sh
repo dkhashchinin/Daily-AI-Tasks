@@ -20,7 +20,9 @@ ssh "$VPS_USER@$VPS_HOST" "set -euo pipefail
   git fetch --all
   git checkout --force $SHA
   docker compose build
-  docker compose up -d --remove-orphans
+  # --profile monitoring starts the task-3 monitoring stack (Prometheus,
+  # Grafana, Alertmanager, Node Exporter, Observer) alongside the base stack.
+  docker compose --profile monitoring up -d --remove-orphans
 "
 
 echo "==> Waiting for healthcheck"

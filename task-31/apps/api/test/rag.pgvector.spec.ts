@@ -24,6 +24,9 @@ describe.skipIf(!TEST_DATABASE_URL)("RAG search on real pgvector", () => {
       const { EmbeddingsProvider } = await import("../src/rag/embeddings.provider");
       const { ConfigService } = await import("../src/config/config.service");
       const { StructuredLogger } = await import("../src/common/logger");
+      const { MetricsService } = await import("../src/telemetry/metrics.service");
+      const { PricingService } = await import("../src/telemetry/pricing.service");
+      const { TelemetryService } = await import("../src/telemetry/telemetry.service");
 
       process.env.DATABASE_URL = TEST_DATABASE_URL;
       const config = new ConfigService();
@@ -37,10 +40,16 @@ describe.skipIf(!TEST_DATABASE_URL)("RAG search on real pgvector", () => {
       try {
         await prisma.$executeRawUnsafe('CREATE EXTENSION IF NOT EXISTS vector');
 
+        const logger = new StructuredLogger();
+        const metrics = new MetricsService();
+        const pricing = new PricingService(prisma as never, logger);
+        const telemetry = new TelemetryService(prisma as never, pricing, metrics, logger);
+
         const rag = new RagService(
           prisma as never,
-          new EmbeddingsProvider(config, new StructuredLogger()),
+          new EmbeddingsProvider(config, telemetry, logger),
           config,
+          telemetry,
         );
 
         const suffix = Date.now().toString(36);

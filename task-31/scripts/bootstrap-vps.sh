@@ -29,6 +29,17 @@ if [ ! -f /swapfile ]; then
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
 fi
 
+# Task 3: with a monitoring stack on board, prefer not to swap often.
+# Idempotent: only rewrites the setting when it differs from the target.
+if [ "$(cat /proc/sys/vm/swappiness)" != "10" ]; then
+  sudo sysctl -w vm.swappiness=10
+  if grep -q '^vm.swappiness' /etc/sysctl.conf 2>/dev/null; then
+    sudo sed -i 's/^vm.swappiness.*/vm.swappiness=10/' /etc/sysctl.conf
+  else
+    echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf > /dev/null
+  fi
+fi
+
 echo "==> Trusting the Russian national CA (T-Invest API uses it)"
 if [ ! -f infra/certs/russian-ca.crt ]; then
   sudo mkdir -p infra/certs
@@ -63,6 +74,22 @@ T_INVEST_TOKEN=
 T_INVEST_API_BASE_URL=https://invest-public-api.tinkoff.ru/rest/
 AI_RATE_LIMIT_MAX=10
 AI_RATE_LIMIT_WINDOW_MS=60000
+# --- Task 3 monitoring ---
+# Grafana: served at /grafana/ behind Caddy basic auth. Set a REAL password
+# and generate the bcrypt hash (see .env.example) before the first deploy!
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=
+GRAFANA_BASIC_AUTH=
+GRAFANA_ROOT_URL=http://localhost/grafana/
+# InvestAI Observer (Telegram summaries + Alertmanager forwarding).
+OBSERVER_TELEGRAM_BOT_TOKEN=
+OBSERVER_TELEGRAM_CHAT_ID=
+OBSERVER_INTERVAL_MINUTES=30
+OBSERVER_DAILY_BUDGET_RUB=0
+OBSERVER_WEBHOOK_TOKEN=
+OBSERVER_LOG_LEVEL=info
+# AI model pricing for cost telemetry (file is mounted into the api container).
+AI_PRICING_FILE=/app/infra/pricing.example.json
 EOF
   echo "Created /opt/investai/.env"
 fi

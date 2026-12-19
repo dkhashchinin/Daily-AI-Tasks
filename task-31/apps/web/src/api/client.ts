@@ -11,4 +11,5 @@ export const apiClient = new ApiClient({
         : "http://localhost:3000",
   // Agent answers may take up to AGENT_TIMEOUT_MS (60s) on the server.
   timeoutMs: 90_000,
+  clientPlatform: "web",
 });

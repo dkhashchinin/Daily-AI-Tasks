@@ -7,6 +7,7 @@ import {
 } from "@investai/contracts";
 import { AiError, AI_PROVIDER, type AiProvider } from "./ai.types";
 import { PortfolioService } from "../portfolio/portfolio.service";
+import { TelemetryService } from "../telemetry/telemetry.service";
 import { getRequestId } from "../common/request-context";
 
 function extractJson(content: string): unknown {
@@ -40,6 +41,7 @@ export class AiAnalysisService {
   constructor(
     @Inject(AI_PROVIDER) private readonly aiProvider: AiProvider,
     private readonly portfolioService: PortfolioService,
+    private readonly telemetry: TelemetryService,
   ) {}
 
   async analyze(question: string | undefined): Promise<PortfolioAnalysisResponse> {
@@ -108,16 +110,74 @@ export class AiAnalysisService {
       },
     };
 
-    const completion = await this.aiProvider.completeAnalysis({ question: resolvedQuestion, payload });
+    const aiRequestId = await this.telemetry.startAiRequest("analysis");
+    const requestStartedAt = Date.now();
+    let completion: Awaited<ReturnType<typeof this.aiProvider.completeAnalysis>>;
+    try {
+      completion = await this.aiProvider.completeAnalysis({ question: resolvedQuestion, payload });
+    } catch (err) {
+      const errorType = err instanceof AiError ? err.code : "AI_UNKNOWN";
+      await this.telemetry.recordModelCall({
+        aiRequestId,
+        provider: "openai-compatible",
+        model: this.aiProvider.model,
+        callType: "analysis",
+        latencyMs: Date.now() - requestStartedAt,
+        status: "error",
+        errorType,
+        errorMessage: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
+        attempt: 1,
+      });
+      await this.telemetry.finishAiRequest({
+        aiRequestId,
+        status: "error",
+        totalLatencyMs: Date.now() - requestStartedAt,
+        modelCallCount: 1,
+        toolCallCount: 0,
+        errorType,
+      });
+      throw err;
+    }
+
+    const recorded = await this.telemetry.recordModelCall({
+      aiRequestId,
+      provider: "openai-compatible",
+      model: completion.model,
+      callType: "analysis",
+      inputTokens: completion.usage?.promptTokens ?? null,
+      outputTokens: completion.usage?.completionTokens ?? null,
+      cachedTokens: completion.usage?.cachedTokens ?? null,
+      latencyMs: completion.latencyMs,
+      status: "success",
+      attempt: completion.attempts ?? 1,
+    });
 
     const raw = extractJson(completion.content);
     const analysis = PortfolioAnalysisSchema.safeParse(raw);
     if (!analysis.success) {
+      const errorType = "AI_INVALID_RESPONSE";
+      await this.telemetry.finishAiRequest({
+        aiRequestId,
+        status: "error",
+        totalLatencyMs: Date.now() - requestStartedAt,
+        modelCallCount: 1,
+        toolCallCount: 0,
+        errorType,
+      });
       throw new AiError(
-        "AI_INVALID_RESPONSE",
+        errorType,
         `Model output does not match the contract: ${analysis.error.issues[0]?.message ?? "unknown"}`,
       );
     }
+
+    await this.telemetry.finishAiRequest({
+      aiRequestId,
+      status: "success",
+      totalLatencyMs: Date.now() - requestStartedAt,
+      modelCallCount: 1,
+      toolCallCount: 0,
+      totalCostRub: recorded?.cost.costTotalRub ?? null,
+    });
 
     const result: PortfolioAnalysisResponse = {
       requestId: getRequestId() ?? "unknown",

@@ -36,6 +36,8 @@ export interface ToolExecutionContext {
   userId: string;
   sessionId?: string;
   dataMode: DataMode;
+  /** Parent AI telemetry aggregate (task 3), when available. */
+  aiRequestId?: string | null;
 }
 
 export type ToolHandler<TSchema extends ZodTypeAny> = (
@@ -148,7 +150,7 @@ export class ToolsRegistry {
         mutates: false,
         schema: SearchKnowledgeBaseArgsSchema,
         jsonSchema: toProviderJsonSchema(SearchKnowledgeBaseArgsSchema),
-        handler: async (args) => this.searchKnowledgeBase(args as z.infer<typeof SearchKnowledgeBaseArgsSchema>),
+        handler: async (args, ctx) => this.searchKnowledgeBase(args as z.infer<typeof SearchKnowledgeBaseArgsSchema>, ctx),
       },
       {
         name: "get_user_lists",
@@ -394,8 +396,11 @@ export class ToolsRegistry {
 
   private async searchKnowledgeBase(
     args: z.infer<typeof SearchKnowledgeBaseArgsSchema>,
+    ctx?: ToolExecutionContext,
   ): Promise<unknown> {
-    const hits = await this.rag.search(args.query, args.topK ?? this.config.env.KNOWLEDGE_TOP_K);
+    const hits = await this.rag.search(args.query, args.topK ?? this.config.env.KNOWLEDGE_TOP_K, {
+      aiRequestId: ctx?.aiRequestId ?? null,
+    });
     return {
       results: hits.map((h, i) => ({
         ref: i + 1,

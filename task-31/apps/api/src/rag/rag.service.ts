@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "../config/config.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { TelemetryService } from "../telemetry/telemetry.service";
 import { EmbeddingError, EmbeddingsProvider } from "./embeddings.provider";
 import { chunkText } from "./chunker";
 
@@ -12,6 +13,11 @@ export interface RagHit {
   text: string;
   /** Cosine similarity (1 = identical). */
   similarity: number;
+}
+
+export interface RagSearchMeta {
+  /** Parent AI telemetry aggregate, when the search runs inside an AI request. */
+  aiRequestId?: string | null;
 }
 
 /** Converts a float vector to pgvector's text literal `[1,2,3]`. */
@@ -32,6 +38,7 @@ export class RagService {
     private readonly prisma: PrismaService,
     private readonly embeddings: EmbeddingsProvider,
     private readonly config: ConfigService,
+    private readonly telemetry: TelemetryService,
   ) {}
 
   async ingestDocument(
@@ -107,38 +114,67 @@ export class RagService {
     return { skipped: false, chunks: chunks.length };
   }
 
-  async search(query: string, topK = this.config.env.KNOWLEDGE_TOP_K): Promise<RagHit[]> {
+  async search(
+    query: string,
+    topK = this.config.env.KNOWLEDGE_TOP_K,
+    meta?: RagSearchMeta,
+  ): Promise<RagHit[]> {
     if (!query.trim()) return [];
     if (!this.embeddings.configured) return [];
-    const vec = await this.embeddings.embedOne(query);
-    const threshold = this.config.env.KNOWLEDGE_RELEVANCE_THRESHOLD;
+    const startedAt = Date.now();
+    try {
+      const vec = await this.embeddings.embedOne(query, { aiRequestId: meta?.aiRequestId ?? null });
+      const embeddingLatencyMs = Date.now() - startedAt;
+      const threshold = this.config.env.KNOWLEDGE_RELEVANCE_THRESHOLD;
 
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        slug: string;
-        title: string;
-        idx: number;
-        content: string;
-        similarity: number;
-      }>
-    >`
-      SELECT d."slug" AS slug, d."title" AS title, c."idx" AS idx, c."content" AS content,
-             1 - (c."embedding" <=> ${toPgVectorText(vec)}::vector) AS similarity
-      FROM "KnowledgeChunk" c
-      JOIN "KnowledgeDocument" d ON d."id" = c."documentId"
-      WHERE d."ingestedAt" IS NOT NULL
-      ORDER BY c."embedding" <=> ${toPgVectorText(vec)}::vector
-      LIMIT ${topK}
-    `;
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          slug: string;
+          title: string;
+          idx: number;
+          content: string;
+          similarity: number;
+        }>
+      >`
+        SELECT d."slug" AS slug, d."title" AS title, c."idx" AS idx, c."content" AS content,
+               1 - (c."embedding" <=> ${toPgVectorText(vec)}::vector) AS similarity
+        FROM "KnowledgeChunk" c
+        JOIN "KnowledgeDocument" d ON d."id" = c."documentId"
+        WHERE d."ingestedAt" IS NOT NULL
+        ORDER BY c."embedding" <=> ${toPgVectorText(vec)}::vector
+        LIMIT ${topK}
+      `;
 
-    return rows
-      .filter((r) => r.similarity >= threshold)
-      .map((r) => ({
-        documentSlug: r.slug,
-        documentTitle: r.title,
-        chunkIndex: r.idx,
-        text: r.content,
-        similarity: Number(r.similarity),
-      }));
+      const hits = rows
+        .filter((r) => r.similarity >= threshold)
+        .map((r) => ({
+          documentSlug: r.slug,
+          documentTitle: r.title,
+          chunkIndex: r.idx,
+          text: r.content,
+          similarity: Number(r.similarity),
+        }));
+
+      // Metadata only: counts and sizes, never the query or chunk text.
+      await this.telemetry.recordRagSearch({
+        aiRequestId: meta?.aiRequestId ?? null,
+        durationMs: Date.now() - startedAt,
+        embeddingLatencyMs,
+        chunksReturned: hits.length,
+        contextChars: hits.reduce((sum, h) => sum + h.text.length, 0),
+        status: "success",
+      });
+      return hits;
+    } catch (err) {
+      await this.telemetry.recordRagSearch({
+        aiRequestId: meta?.aiRequestId ?? null,
+        durationMs: Date.now() - startedAt,
+        embeddingLatencyMs: Date.now() - startedAt,
+        chunksReturned: 0,
+        contextChars: 0,
+        status: "error",
+      });
+      throw err;
+    }
   }
 }

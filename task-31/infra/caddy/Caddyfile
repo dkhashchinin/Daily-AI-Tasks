@@ -9,6 +9,16 @@
 		reverse_proxy api:3000
 	}
 
+	# Task 3: Grafana dashboard behind basic auth. The value of
+	# GRAFANA_BASIC_AUTH is "user bcrypt-hash" (see docker-compose.yml);
+	# {$GRAFANA_BASIC_AUTH} is substituted from the environment at parse time.
+	handle /grafana/* {
+		basic_auth {
+			{$GRAFANA_BASIC_AUTH}
+		}
+		reverse_proxy grafana:3000
+	}
+
 	# Everything else is the static web app (nginx on 8080)
 	handle {
 		reverse_proxy web:8080

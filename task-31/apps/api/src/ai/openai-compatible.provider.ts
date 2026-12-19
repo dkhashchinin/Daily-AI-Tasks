@@ -11,6 +11,7 @@ interface ChatCompletionWireResponse {
     prompt_tokens?: number;
     completion_tokens?: number;
     total_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
   };
 }
 
@@ -51,6 +52,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     ];
 
     const startedAt = Date.now();
+    let attempts = 0;
     let response = await this.sendChat(base, AI_API_KEY, {
       model: AI_MODEL,
       messages,
@@ -58,6 +60,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       max_tokens: AI_MAX_OUTPUT_TOKENS,
       response_format: { type: "json_object" },
     });
+    attempts++;
 
     // Some OpenAI-compatible providers reject response_format; retry once without it.
     if (response.status === 400 && !response.retriedWithoutJsonMode) {
@@ -67,6 +70,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
         temperature: 0.2,
         max_tokens: AI_MAX_OUTPUT_TOKENS,
       });
+      attempts++;
     }
 
     const latencyMs = Date.now() - startedAt;
@@ -99,6 +103,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
           ...(typeof parsed.usage.total_tokens === "number"
             ? { totalTokens: parsed.usage.total_tokens }
             : {}),
+          ...(typeof parsed.usage.prompt_tokens_details?.cached_tokens === "number"
+            ? { cachedTokens: parsed.usage.prompt_tokens_details.cached_tokens }
+            : {}),
         }
       : null;
 
@@ -107,6 +114,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       model: typeof parsed.model === "string" && parsed.model ? parsed.model : AI_MODEL,
       usage,
       latencyMs,
+      attempts,
     };
   }
 

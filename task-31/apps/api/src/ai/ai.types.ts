@@ -13,6 +13,8 @@ export interface AiCompletion {
   model: string;
   usage: AiUsage;
   latencyMs: number;
+  /** Number of HTTP attempts made against the provider (>=1). */
+  attempts?: number;
 }
 
 export interface AiProvider {

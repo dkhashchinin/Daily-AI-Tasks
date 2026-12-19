@@ -8,21 +8,28 @@ import { StructuredLogger } from "../common/logger";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmbeddingsProvider } from "../rag/embeddings.provider";
 import { RagService } from "../rag/rag.service";
+import { MetricsService } from "../telemetry/metrics.service";
+import { PricingService } from "../telemetry/pricing.service";
+import { TelemetryService } from "../telemetry/telemetry.service";
 
 export interface ScriptContext {
   config: ConfigService;
   logger: StructuredLogger;
   prisma: PrismaService;
   rag: RagService;
+  telemetry: TelemetryService;
 }
 
 export function bootstrapScriptContext(): ScriptContext {
   const config = new ConfigService();
   const logger = new StructuredLogger();
   const prisma = new PrismaService(config, logger);
-  const embeddings = new EmbeddingsProvider(config, logger);
-  const rag = new RagService(prisma, embeddings, config);
-  return { config, logger, prisma, rag };
+  const metrics = new MetricsService();
+  const pricing = new PricingService(prisma, logger);
+  const telemetry = new TelemetryService(prisma, pricing, metrics, logger);
+  const embeddings = new EmbeddingsProvider(config, telemetry, logger);
+  const rag = new RagService(prisma, embeddings, config, telemetry);
+  return { config, logger, prisma, rag, telemetry };
 }
 
 export async function shutdownScriptContext(ctx: ScriptContext): Promise<void> {

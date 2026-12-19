@@ -13,11 +13,26 @@ import { StructuredLogger } from "../common/logger";
 import { ApiException } from "../common/api-exception";
 import { HttpStatus } from "@nestjs/common";
 import { AGENT_SYSTEM_PROMPT } from "./agent.prompts";
-import { AgentLlmProvider, AgentLlmError, type AgentChatMessage } from "./agent-llm.provider";
+import { AgentLlmProvider, AgentLlmError, type AgentChatMessage, type AgentCompletion, type AgentToolSpec } from "./agent-llm.provider";
 import { ToolsRegistry, ToolError, type AgentTool, type ToolExecutionContext } from "./tools/tools.registry";
+import { TelemetryService } from "../telemetry/telemetry.service";
 import { DEMO_USER_ID } from "../demo-user";
 
 const HISTORY_MESSAGE_LIMIT = 12;
+/** One silent retry for transient provider failures (network/5xx). */
+const LLM_TRANSIENT_RETRIES = 1;
+const LLM_RETRY_DELAY_MS = 1_000;
+
+/**
+ * Short, secret-free error text for telemetry. Truncates and strips the
+ * provider API key value should an error message ever embed it.
+ */
+function sanitizeAiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const key = process.env.AI_API_KEY;
+  const cleaned = key ? raw.split(key).join("[redacted]") : raw;
+  return cleaned.slice(0, 200);
+}
 
 interface PendingActionRow {
   id: string;
@@ -38,6 +53,7 @@ export class AgentService {
     private readonly config: ConfigService,
     private readonly llm: AgentLlmProvider,
     private readonly tools: ToolsRegistry,
+    private readonly telemetry: TelemetryService,
     private readonly logger: StructuredLogger,
   ) {}
 
@@ -86,6 +102,8 @@ export class AgentService {
       sessionId: activeSession.id,
       dataMode: this.config.env.BROKER_MODE,
     };
+    const aiRequestId = await this.telemetry.startAiRequest("agent");
+    ctx.aiRequestId = aiRequestId;
 
     const conversation: AgentChatMessage[] = [
       {
@@ -104,6 +122,7 @@ export class AgentService {
     let pendingAction: PendingAction | null = null;
     let finalText: string | null = null;
     let iterations = 0;
+    const counters = { llmCalls: 0 };
     const loopResults = new Map<string, unknown>();
     const startedAt = Date.now();
 
@@ -114,7 +133,25 @@ export class AgentService {
         break;
       }
       iterations = i + 1;
-      const completion = await this.llm.chat(conversation, toolSpecs);
+      let completion: AgentCompletion;
+      try {
+        completion = await this.chatWithTelemetry(conversation, toolSpecs, {
+          aiRequestId,
+          iteration: i,
+          counters,
+        });
+      } catch (err) {
+        await this.telemetry.finishAiRequest({
+          aiRequestId,
+          status: "error",
+          totalLatencyMs: Date.now() - startedAt,
+          modelCallCount: counters.llmCalls,
+          toolCallCount: summaries.length,
+          errorType: err instanceof AgentLlmError ? err.code : "AGENT_LLM_UNKNOWN",
+        });
+        this.telemetry.observeAgentRequest("error", iterations);
+        throw err;
+      }
 
       if (completion.toolCalls.length === 0) {
         finalText = completion.content?.trim() || "Пустой ответ модели.";
@@ -151,7 +188,11 @@ export class AgentService {
       if (mutationEncountered) {
         // The mutating action now waits for user confirmation; the model gets
         // a chance to phrase the "awaiting confirmation" message.
-        const phrasing = await this.llm.chat(conversation, toolSpecs);
+        const phrasing = await this.chatWithTelemetry(conversation, toolSpecs, {
+          aiRequestId,
+          iteration: i,
+          counters,
+        });
         finalText =
           phrasing.content?.trim() ||
           "Действие подготовлено и ждёт вашего подтверждения.";
@@ -172,6 +213,15 @@ export class AgentService {
         toolCallsJson: JSON.stringify(summaries),
       },
     });
+
+    await this.telemetry.finishAiRequest({
+      aiRequestId,
+      status: "success",
+      totalLatencyMs: Date.now() - startedAt,
+      modelCallCount: counters.llmCalls,
+      toolCallCount: summaries.length,
+    });
+    this.telemetry.observeAgentRequest("success", iterations);
 
     return {
       requestId: ctx.requestId,
@@ -337,6 +387,60 @@ export class AgentService {
   // Internals
   // ---------------------------------------------------------------------------
 
+  /**
+   * One provider call with full AI telemetry (success and failure) and a
+   * single silent retry for transient provider failures. Errors always
+   * propagate to the caller exactly as in task 2.
+   */
+  private async chatWithTelemetry(
+    conversation: AgentChatMessage[],
+    toolSpecs: AgentToolSpec[] | undefined,
+    opts: { aiRequestId: string | null; iteration: number; counters: { llmCalls: number } },
+  ): Promise<AgentCompletion> {
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= LLM_TRANSIENT_RETRIES + 1; attempt++) {
+      const startedAt = Date.now();
+      try {
+        const completion = await this.llm.chat(conversation, toolSpecs);
+        opts.counters.llmCalls++;
+        await this.telemetry.recordModelCall({
+          aiRequestId: opts.aiRequestId,
+          provider: "openai-compatible",
+          model: completion.model,
+          callType: "agent",
+          inputTokens: completion.usage?.promptTokens ?? null,
+          outputTokens: completion.usage?.completionTokens ?? null,
+          cachedTokens: completion.usage?.cachedTokens ?? null,
+          latencyMs: completion.latencyMs,
+          status: "success",
+          attempt,
+          agentIteration: opts.iteration,
+        });
+        return completion;
+      } catch (err) {
+        lastError = err;
+        opts.counters.llmCalls++;
+        const code = err instanceof AgentLlmError ? err.code : "AGENT_LLM_UNKNOWN";
+        await this.telemetry.recordModelCall({
+          aiRequestId: opts.aiRequestId,
+          provider: "openai-compatible",
+          model: this.llm.model,
+          callType: "agent",
+          latencyMs: Date.now() - startedAt,
+          status: "error",
+          errorType: code,
+          errorMessage: sanitizeAiError(err),
+          attempt,
+          agentIteration: opts.iteration,
+        });
+        const transient = code === "AGENT_LLM_UNAVAILABLE";
+        if (!transient || attempt > LLM_TRANSIENT_RETRIES) throw err;
+        await new Promise((resolve) => setTimeout(resolve, LLM_RETRY_DELAY_MS));
+      }
+    }
+    throw lastError;
+  }
+
   private storedAgentMessage(action: PendingActionRow): string | null {
     const result = this.parseJson(action.resultJson);
     if (result && typeof result === "object" && "agentMessage" in (result as Record<string, unknown>)) {
@@ -373,7 +477,7 @@ export class AgentService {
 
     if (!tool) {
       const error = `Неизвестный инструмент «${name}».`;
-      await this.logToolCall(name, argumentsJson, false, error, Date.now() - startedAt, ctx);
+      await this.logToolCall(name, argumentsJson, false, error, Date.now() - startedAt, ctx, undefined, "tool_not_found");
       return {
         summary: { name, arguments: this.parseArgsJson(argumentsJson), ok: false, error, durationMs: 0 },
         modelResult: { ok: false, error },
@@ -389,7 +493,7 @@ export class AgentService {
         err instanceof z.ZodError
           ? `Некорректные аргументы: ${err.issues.map((i) => `${i.path.join(".") || "args"}: ${i.message}`).join("; ")}`
           : `Некорректные аргументы инструмента: ${(err as Error).message}`;
-      await this.logToolCall(name, argumentsJson, false, error, Date.now() - startedAt, ctx);
+      await this.logToolCall(name, argumentsJson, false, error, Date.now() - startedAt, ctx, undefined, "invalid_args");
       return {
         summary: { name, arguments: this.parseArgsJson(argumentsJson), ok: false, error, durationMs: Date.now() - startedAt },
         modelResult: { ok: false, error },
@@ -453,7 +557,7 @@ export class AgentService {
       };
     } catch (err) {
       const error = err instanceof ToolError ? err.message : `Ошибка инструмента: ${(err as Error).message}`;
-      await this.logToolCall(name, JSON.stringify(parsedArgs), false, error, Date.now() - startedAt, ctx);
+      await this.logToolCall(name, JSON.stringify(parsedArgs), false, error, Date.now() - startedAt, ctx, undefined, "tool_failed");
       return {
         summary: {
           name,
@@ -527,6 +631,8 @@ export class AgentService {
     outcome: unknown,
     executed: boolean,
   ): Promise<string> {
+    const aiRequestId = await this.telemetry.startAiRequest("agent");
+    const startedAt = Date.now();
     try {
       const completion = await this.llm.chat(
         [
@@ -542,9 +648,47 @@ export class AgentService {
         ],
         undefined,
       );
+      await this.telemetry.recordModelCall({
+        aiRequestId,
+        provider: "openai-compatible",
+        model: completion.model,
+        callType: "agent",
+        inputTokens: completion.usage?.promptTokens ?? null,
+        outputTokens: completion.usage?.completionTokens ?? null,
+        cachedTokens: completion.usage?.cachedTokens ?? null,
+        latencyMs: completion.latencyMs,
+        status: "success",
+        attempt: 1,
+      });
+      await this.telemetry.finishAiRequest({
+        aiRequestId,
+        status: "success",
+        totalLatencyMs: Date.now() - startedAt,
+        modelCallCount: 1,
+        toolCallCount: 0,
+      });
       const text = completion.content?.trim();
       return text && text.length > 0 ? text : (executed ? "Действие выполнено." : "Действие отменено.");
     } catch (err) {
+      await this.telemetry.recordModelCall({
+        aiRequestId,
+        provider: "openai-compatible",
+        model: this.llm.model,
+        callType: "agent",
+        latencyMs: Date.now() - startedAt,
+        status: "error",
+        errorType: err instanceof AgentLlmError ? err.code : "AGENT_LLM_UNKNOWN",
+        errorMessage: sanitizeAiError(err),
+        attempt: 1,
+      });
+      await this.telemetry.finishAiRequest({
+        aiRequestId,
+        status: "error",
+        totalLatencyMs: Date.now() - startedAt,
+        modelCallCount: 1,
+        toolCallCount: 0,
+        errorType: err instanceof AgentLlmError ? err.code : "AGENT_LLM_UNKNOWN",
+      });
       if (err instanceof AgentLlmError) {
         this.logger.warn(`finalizeAfterAction LLM fallback: ${err.message}`, "AgentService");
       }
@@ -560,6 +704,7 @@ export class AgentService {
     durationMs: number,
     ctx: ToolExecutionContext,
     pendingActionId?: string,
+    errorType?: string,
   ): Promise<void> {
     try {
       await this.prisma.toolCallLog.create({
@@ -570,6 +715,9 @@ export class AgentService {
           error,
           durationMs,
           requestId: ctx.requestId,
+          aiRequestId: ctx.aiRequestId ?? null,
+          status: ok ? "success" : "error",
+          errorType: ok ? null : (errorType ?? "tool_failed"),
           sessionId: ctx.sessionId,
           pendingActionId,
         },
@@ -577,6 +725,7 @@ export class AgentService {
     } catch (err) {
       this.logger.error(`ToolCallLog write failed: ${(err as Error).message}`, undefined, "AgentService");
     }
+    this.telemetry.observeToolCall(toolName, ok ? "success" : "error", durationMs);
   }
 
   private parseArgsJson(raw: string): Record<string, unknown> {

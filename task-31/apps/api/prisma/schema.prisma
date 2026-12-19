@@ -130,6 +130,14 @@ model ToolCallLog {
   error           String?
   durationMs      Int
   requestId       String
+  /// Link to the parent AiRequest (task 3 telemetry); null for legacy rows.
+  aiRequestId     String?
+  aiRequest       AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+  /// "success" | "error" (mirrors `ok`; kept for Prometheus-aligned queries).
+  status          String?
+  /// Coarse error class (tool_not_found | invalid_args | tool_failed | ...);
+  /// never contains message contents.
+  errorType       String?
   sessionId       String?
   pendingActionId String?
   createdAt       DateTime @default(now())
@@ -137,6 +145,7 @@ model ToolCallLog {
   @@index([toolName])
   @@index([requestId])
   @@index([createdAt])
+  @@index([aiRequestId])
 }
 
 model KnowledgeDocument {
@@ -166,4 +175,112 @@ model KnowledgeChunk {
 
   @@unique([documentId, idx])
   @@index([documentId])
+}
+
+// ---------------------------------------------------------------------------
+// Task 3: AI telemetry. Metadata only — never prompt/response/user content.
+// ---------------------------------------------------------------------------
+
+/// Aggregate of one user-facing AI request (analysis or one agent chat turn).
+/// Created at request start with status "running" and finalized on completion.
+model AiRequest {
+  id             String         @id @default(uuid())
+  createdAt      DateTime       @default(now())
+  /// web | mobile | telegram | baseline | test
+  source         String
+  /// agent | analysis | observer
+  callType       String
+  /// running | success | error
+  status         String         @default("running")
+  totalLatencyMs Int?
+  totalCostRub   Float?
+  modelCallCount Int            @default(0)
+  toolCallCount  Int            @default(0)
+  /// Coarse error class of the first failed call (AI_TIMEOUT, ...).
+  errorType      String?
+
+  modelCalls     AiModelCall[]
+  toolCalls      ToolCallLog[]
+  ragSearches    RagSearchLog[]
+
+  @@index([createdAt])
+  @@index([callType, createdAt])
+  @@index([status])
+}
+
+/// One generative call (chat completion or embeddings) to a model provider.
+model AiModelCall {
+  id             String     @id @default(uuid())
+  aiRequestId    String?
+  request        AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now())
+  provider       String
+  model          String
+  /// agent | analysis | embedding | observer
+  callType       String
+  /// web | mobile | telegram | baseline | test
+  source         String
+  inputTokens    Int?
+  outputTokens   Int?
+  /// Prompt tokens served from the provider cache, when reported.
+  cachedTokens   Int?
+  costInputRub   Float?
+  costOutputRub  Float?
+  costTotalRub   Float?
+  /// calculated | unknown (no tariff found — cost stays null)
+  costStatus     String     @default("unknown")
+  latencyMs      Int
+  /// success | error
+  status         String
+  /// Coarse error class (AI_TIMEOUT, AI_UNAVAILABLE, ...), no message body.
+  errorType      String?
+  /// Short error description without secrets or prompt/response content.
+  errorMessage   String?
+  /// 1-based attempt number for this call.
+  attempt        Int        @default(1)
+  /// 0-based agent loop iteration when applicable.
+  agentIteration Int?
+
+  @@index([createdAt])
+  @@index([model, callType])
+  @@index([aiRequestId])
+  @@index([status])
+}
+
+/// Metadata of one vector search; never the query text or chunk content.
+model RagSearchLog {
+  id                  String     @id @default(uuid())
+  aiRequestId         String?
+  request             AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+  createdAt           DateTime   @default(now())
+  durationMs          Int
+  embeddingLatencyMs  Int
+  chunksReturned      Int
+  /// Total characters of returned context (size only, not the text itself).
+  contextChars        Int
+  /// success | error
+  status              String
+
+  @@index([createdAt])
+  @@index([aiRequestId])
+}
+
+/// Price per 1M tokens in RUB at a point in time. Costs are frozen at call
+/// time against the tariff effective then; history is never recalculated.
+model ModelPricing {
+  id                 String   @id @default(uuid())
+  model              String
+  provider           String
+  priceInputPer1M    Float
+  priceOutputPer1M   Float
+  priceCachedPer1M   Float?
+  priceEmbeddingPer1M Float?
+  currency           String   @default("RUB")
+  effectiveFrom      DateTime
+  /// Where the price came from (provider price page, manual entry, ...).
+  source             String
+  createdAt          DateTime @default(now())
+
+  @@unique([model, effectiveFrom])
+  @@index([model])
 }

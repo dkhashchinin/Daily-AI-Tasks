@@ -174,6 +174,8 @@ export const AiUsageSchema = z
     promptTokens: z.number().int().nonnegative().optional(),
     completionTokens: z.number().int().nonnegative().optional(),
     totalTokens: z.number().int().nonnegative().optional(),
+    /** Prompt tokens served from the provider cache, when reported. */
+    cachedTokens: z.number().int().nonnegative().optional(),
   })
   .partial()
   .nullable();

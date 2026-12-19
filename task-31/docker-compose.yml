@@ -1,3 +1,11 @@
+# Shared log rotation anchor: json-file with size caps keeps /var/lib/docker
+# from eating the small NVMe disk on the VPS (task 3 requirement).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -8,9 +16,19 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-investai}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-investai_pg_pass}
       - POSTGRES_DB=${POSTGRES_DB:-investai}
+    # Task 3: Postgres tuning for a 2 GB RAM VPS.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=20
+      - -c
+      - effective_cache_size=384MB
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-investai} -d $${POSTGRES_DB:-investai}"]
       interval: 10s
@@ -48,16 +66,20 @@ services:
       # Task 2 storage. Defaults keep the stack self-contained on the VPS
       # (no .env changes required); the port is not published to the host.
       - DATABASE_URL=postgresql://${POSTGRES_USER:-investai}:${POSTGRES_PASSWORD:-investai_pg_pass}@db:5432/${POSTGRES_DB:-investai}
+      # Task 3: AI model pricing file for cost telemetry (seeded at startup).
+      - AI_PRICING_FILE=${AI_PRICING_FILE:-/app/infra/pricing.example.json}
       # Trust the Russian national CA (used by T-Invest API) inside Node.
       # scripts/bootstrap-vps.sh downloads it into infra/certs/ on the host;
       # set RU_CA_BUNDLE=false in .env to disable.
       - NODE_EXTRA_CA_CERTS=${RU_CA_BUNDLE:-/ru-ca/russian-ca.crt}
     volumes:
       - ./infra/certs/russian-ca.crt:/ru-ca/russian-ca.crt:ro
+      - ./infra/pricing.example.json:/app/infra/pricing.example.json:ro
     depends_on:
       db:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:3000/api/v1/health"]
       interval: 30s
@@ -70,6 +92,7 @@ services:
       context: .
       dockerfile: infra/docker/web.Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:8080/"]
       interval: 30s
@@ -88,6 +111,10 @@ services:
       # "DOMAIN: :80" => plain HTTP. Set DOMAIN=example.com (in .env) for automatic HTTPS.
       - DOMAIN=${DOMAIN:-:80}
       - ACME_EMAIL=${ACME_EMAIL:-}
+      # Task 3: Grafana behind basic auth. Value format: "user bcrypt-hash".
+      # Default hash below is bcrypt of "admin" — CHANGE IT in .env!
+      # "$$" is the compose escape for a literal "$" inside the hash.
+      - GRAFANA_BASIC_AUTH=${GRAFANA_BASIC_AUTH:-admin $$2b$$10$$qxB3sqg3SOMmN/1U.o3OiO3gl3yTL.84j.5RW3J/0C88fIAH3O0.a}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -97,8 +124,107 @@ services:
       web:
         condition: service_started
     restart: unless-stopped
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Task 3 monitoring stack. Started only with --profile monitoring, so the
+  # base stack keeps working on tiny instances. None of these services publish
+  # ports to the host except through Caddy (Grafana) — Prometheus, Alertmanager
+  # and Node Exporter stay inside the compose network.
+  # ---------------------------------------------------------------------------
+
+  prometheus:
+    image: prom/prometheus:v2.53.5
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Task 3 limits: 7 days retention, 2 GB TSDB ceiling.
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  grafana:
+    image: grafana/grafana:11.3.2
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      # CHANGE GRAFANA_ADMIN_PASSWORD in .env for real deployments.
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      # Grafana is served from a sub-path behind Caddy.
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost/grafana/}
+      - GF_SERVER_ENABLE_GZIP=true
+      - GF_LOG_LEVEL=warn
+      # Datasource provisioning interpolates these into datasources.yml.
+      - POSTGRES_USER=${POSTGRES_USER:-investai}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-investai_pg_pass}
+      - POSTGRES_DB=${POSTGRES_DB:-investai}
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/etc/grafana/provisioning/dashboards/json:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: 320m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  observer:
+    build:
+      context: .
+      dockerfile: infra/docker/observer.Dockerfile
+    environment:
+      - OBSERVER_PROM_URL=http://prometheus:9090
+      - OBSERVER_TELEGRAM_BOT_TOKEN=${OBSERVER_TELEGRAM_BOT_TOKEN:-}
+      - OBSERVER_TELEGRAM_CHAT_ID=${OBSERVER_TELEGRAM_CHAT_ID:-}
+      - OBSERVER_INTERVAL_MINUTES=${OBSERVER_INTERVAL_MINUTES:-30}
+      - OBSERVER_DAILY_BUDGET_RUB=${OBSERVER_DAILY_BUDGET_RUB:-0}
+      - OBSERVER_PORT=9101
+      - OBSERVER_WEBHOOK_TOKEN=${OBSERVER_WEBHOOK_TOKEN:-}
+      - OBSERVER_LOG_LEVEL=${OBSERVER_LOG_LEVEL:-info}
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+    depends_on:
+      - prometheus
 
 volumes:
   caddy_data:
   caddy_config:
   pgdata:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

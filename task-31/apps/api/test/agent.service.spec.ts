@@ -3,6 +3,7 @@ import { ConfigService } from "../src/config/config.service";
 import { StructuredLogger } from "../src/common/logger";
 import { AgentService } from "../src/agent/agent.service";
 import { ToolsRegistry } from "../src/agent/tools/tools.registry";
+import { TelemetryService } from "../src/telemetry/telemetry.service";
 import type { AgentCompletion } from "../src/agent/agent-llm.provider";
 import type { PortfolioService } from "../src/portfolio/portfolio.service";
 import type { PriceHistoryService } from "../src/portfolio/price-history.service";
@@ -24,6 +25,18 @@ function makeConfig(): ConfigService {
     },
   });
   return service;
+}
+
+function makeTelemetryStub(): TelemetryService {
+  const stub = {
+    startAiRequest: vi.fn(async () => null),
+    finishAiRequest: vi.fn(async () => undefined),
+    recordModelCall: vi.fn(async () => null),
+    recordRagSearch: vi.fn(async () => undefined),
+    observeToolCall: vi.fn(),
+    observeAgentRequest: vi.fn(),
+  };
+  return stub as unknown as TelemetryService;
 }
 
 const DEMO_RESPONSE = {
@@ -205,6 +218,7 @@ function makeHarness() {
     makeConfig(),
     llm as never,
     registry,
+    makeTelemetryStub(),
     new StructuredLogger(),
   );
 

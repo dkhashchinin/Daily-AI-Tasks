@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "../config/config.service";
 import { StructuredLogger } from "../common/logger";
+import { TelemetryService } from "../telemetry/telemetry.service";
 
 export class EmbeddingError extends Error {
   constructor(
@@ -14,7 +15,13 @@ export class EmbeddingError extends Error {
 
 interface EmbeddingsWireResponse {
   data?: Array<{ embedding?: number[]; index?: number }>;
+  usage?: { prompt_tokens?: number; total_tokens?: number };
   error?: { message?: string };
+}
+
+/** Optional telemetry context attached by the caller. */
+export interface EmbedMeta {
+  aiRequestId?: string | null;
 }
 
 /**
@@ -26,6 +33,7 @@ interface EmbeddingsWireResponse {
 export class EmbeddingsProvider {
   constructor(
     private readonly config: ConfigService,
+    private readonly telemetry: TelemetryService,
     private readonly logger: StructuredLogger,
   ) {}
 
@@ -39,7 +47,7 @@ export class EmbeddingsProvider {
   }
 
   /** Embeds a batch of texts; input order is preserved. */
-  async embed(texts: string[]): Promise<number[][]> {
+  async embed(texts: string[], meta?: EmbedMeta): Promise<number[][]> {
     if (texts.length === 0) return [];
     const { AI_BASE_URL, AI_API_KEY, AI_EMBEDDINGS_MODEL, EMBEDDING_DIMENSIONS, AI_TIMEOUT_MS } =
       this.config.env;
@@ -55,47 +63,76 @@ export class EmbeddingsProvider {
     const BATCH = 16;
     for (let start = 0; start < texts.length; start += BATCH) {
       const batch = texts.slice(start, start + BATCH);
-      const res = await fetch(`${base}/embeddings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${AI_API_KEY}` },
-        body: JSON.stringify({ model: AI_EMBEDDINGS_MODEL, input: batch }),
-        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        throw new EmbeddingError(
-          "EMBEDDINGS_UNAVAILABLE",
-          `Провайдер эмбеддингов вернул HTTP ${res.status}: ${text.slice(0, 200)}`,
-        );
-      }
-      const body = (await res.json()) as EmbeddingsWireResponse;
-      const items = body.data ?? [];
-      if (items.length !== batch.length) {
-        throw new EmbeddingError(
-          "EMBEDDINGS_UNAVAILABLE",
-          `Провайдер вернул ${items.length} эмбеддингов на ${batch.length} текстов`,
-        );
-      }
-      for (const item of items) {
-        const vec = item.embedding;
-        if (!Array.isArray(vec) || vec.length === 0) {
-          throw new EmbeddingError("EMBEDDINGS_UNAVAILABLE", "Пустой эмбеддинг в ответе провайдера");
-        }
-        if (vec.length !== EMBEDDING_DIMENSIONS) {
+      const startedAt = Date.now();
+      try {
+        const res = await fetch(`${base}/embeddings`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${AI_API_KEY}` },
+          body: JSON.stringify({ model: AI_EMBEDDINGS_MODEL, input: batch }),
+          signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
           throw new EmbeddingError(
-            "EMBEDDING_DIMENSION_MISMATCH",
-            `Размерность эмбеддингов модели ${AI_EMBEDDINGS_MODEL} = ${vec.length}, а EMBEDDING_DIMENSIONS = ${EMBEDDING_DIMENSIONS}. ` +
-              `Обновите EMBEDDING_DIMENSIONS и пересоздайте колонку вектора (см. docs/model-selection.md), затем выполните переиндексацию (kb:ingest).`,
+            "EMBEDDINGS_UNAVAILABLE",
+            `Провайдер эмбеддингов вернул HTTP ${res.status}: ${text.slice(0, 200)}`,
           );
         }
-        out[start + (item.index ?? 0)] = vec;
+        const body = (await res.json()) as EmbeddingsWireResponse;
+        const items = body.data ?? [];
+        if (items.length !== batch.length) {
+          throw new EmbeddingError(
+            "EMBEDDINGS_UNAVAILABLE",
+            `Провайдер вернул ${items.length} эмбеддингов на ${batch.length} текстов`,
+          );
+        }
+        for (const item of items) {
+          const vec = item.embedding;
+          if (!Array.isArray(vec) || vec.length === 0) {
+            throw new EmbeddingError("EMBEDDINGS_UNAVAILABLE", "Пустой эмбеддинг в ответе провайдера");
+          }
+          if (vec.length !== EMBEDDING_DIMENSIONS) {
+            throw new EmbeddingError(
+              "EMBEDDING_DIMENSION_MISMATCH",
+              `Размерность эмбеддингов модели ${AI_EMBEDDINGS_MODEL} = ${vec.length}, а EMBEDDING_DIMENSIONS = ${EMBEDDING_DIMENSIONS}. ` +
+                `Обновите EMBEDDING_DIMENSIONS и пересоздайте колонку вектора (см. docs/model-selection.md), затем выполните переиндексацию (kb:ingest).`,
+            );
+          }
+          out[start + (item.index ?? 0)] = vec;
+        }
+        // Telemetry: metadata only (tokens, latency, status) — no text content.
+        await this.telemetry.recordModelCall({
+          aiRequestId: meta?.aiRequestId ?? null,
+          provider: "openai-compatible",
+          model: AI_EMBEDDINGS_MODEL,
+          callType: "embedding",
+          inputTokens: typeof body.usage?.prompt_tokens === "number" ? body.usage.prompt_tokens : null,
+          outputTokens: null,
+          cachedTokens: null,
+          latencyMs: Date.now() - startedAt,
+          status: "success",
+          attempt: 1,
+        });
+      } catch (err) {
+        await this.telemetry.recordModelCall({
+          aiRequestId: meta?.aiRequestId ?? null,
+          provider: "openai-compatible",
+          model: AI_EMBEDDINGS_MODEL,
+          callType: "embedding",
+          latencyMs: Date.now() - startedAt,
+          status: "error",
+          errorType: err instanceof EmbeddingError ? err.code : "EMBEDDINGS_UNAVAILABLE",
+          errorMessage: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
+          attempt: 1,
+        });
+        throw err;
       }
     }
     return out;
   }
 
-  async embedOne(text: string): Promise<number[]> {
-    const [vec] = await this.embed([text]);
+  async embedOne(text: string, meta?: EmbedMeta): Promise<number[]> {
+    const [vec] = await this.embed([text], meta);
     if (!vec) {
       throw new EmbeddingError("EMBEDDINGS_UNAVAILABLE", "Провайдер не вернул эмбеддинг для текста");
     }

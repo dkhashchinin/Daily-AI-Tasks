@@ -26,5 +26,12 @@ node dist/scripts/verify-db.js
 echo "entrypoint: seeding demo data and knowledge base"
 node dist/scripts/seed.js || echo "entrypoint: seed reported problems, continuing"
 
+# Model pricing for the AI cost telemetry. A missing file is fine (costs are
+# then reported as "unknown"); a broken file must not block the API start.
+if [ -n "${AI_PRICING_FILE:-}" ]; then
+  echo "entrypoint: seeding model pricing from ${AI_PRICING_FILE}"
+  node dist/scripts/pricing-seed.js || echo "entrypoint: pricing seed reported problems, continuing"
+fi
+
 echo "entrypoint: starting api"
 exec node dist/main.js

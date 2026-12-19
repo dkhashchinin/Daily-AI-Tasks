@@ -3,6 +3,7 @@ import { APP_FILTER } from "@nestjs/core";
 import { CoreModule } from "./config/core.module";
 import { GlobalExceptionFilter } from "./common/exception.filter";
 import { PrismaModule } from "./prisma/prisma.module";
+import { TelemetryModule } from "./telemetry/telemetry.module";
 import { PortfolioModule } from "./portfolio/portfolio.module";
 import { AiModule } from "./ai/ai.module";
 import { AgentModule } from "./agent/agent.module";
@@ -10,7 +11,7 @@ import { UserListsModule } from "./userlists/userlists.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
-  imports: [CoreModule, PrismaModule, PortfolioModule, AiModule, AgentModule, UserListsModule],
+  imports: [CoreModule, PrismaModule, TelemetryModule, PortfolioModule, AiModule, AgentModule, UserListsModule],
   controllers: [HealthController],
   providers: [
     {

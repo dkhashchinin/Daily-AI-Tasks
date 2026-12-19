@@ -1,0 +1,80 @@
+# InvestAI alert rules (task 3). Only coarse, actionable alerts — the VPS is
+# tiny, so thresholds are conservative to avoid alert noise.
+groups:
+  - name: investai-availability
+    rules:
+      - alert: ApiDown
+        expr: up{job="investai-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "InvestAI API недоступен"
+          description: "Prometheus не может собрать метрики с API (job=investai-api) более 2 минут."
+
+      - alert: ApiHighErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Высокая доля ошибок 5xx у API"
+          description: "Более 5% HTTP-запросов к API возвращают 5xx в течение 5 минут."
+
+      - alert: ApiHighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[10m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокая латентность API (p95 > 5s)"
+          description: "p95 латентность HTTP-запросов превышает 5 секунд более 10 минут."
+
+      - alert: PrometheusTargetDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus не собирает метрики с цели"
+          description: "Цель сбора метрик недоступна более 5 минут (см. лейблы job/instance)."
+
+  - name: investai-ai
+    rules:
+      - alert: AiErrorRateHigh
+        expr: sum(increase(ai_errors_total[30m])) > 10
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Растут ошибки ИИ-вызовов"
+          description: "Более 10 ошибок вызовов моделей/инструментов за 30 минут."
+
+      - alert: AgentToolErrors
+        expr: sum(increase(agent_tool_calls_total{status="error"}[30m])) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки инструментов агента"
+          description: "Более 5 неудачных вызовов инструментов агента за 30 минут."
+
+  - name: investai-host
+    rules:
+      - alert: HostMemoryPressure
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Нехватка памяти на VPS"
+          description: "Использование RAM превышает 85% более 10 минут — риск OOM."
+
+      - alert: HostDiskPressure
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) * 100 > 90
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Заполняется диск на VPS"
+          description: "Использование корневого раздела превышает 90% более 15 минут."

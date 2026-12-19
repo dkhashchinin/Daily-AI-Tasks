@@ -1,0 +1,21 @@
+{
+  "name": "@investai/observer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "InvestAI Observer: AI watcher that queries Prometheus, summarizes the service health and sends Telegram digests and Alertmanager notifications.",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "prom-client": "^15.1.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.9"
+  }
+}

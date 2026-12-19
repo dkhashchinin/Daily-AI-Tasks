@@ -36,7 +36,9 @@ deploy_stack() {
   for image in $images; do
     build_image "$image"
   done
-  docker compose up -d --remove-orphans
+  # --profile monitoring starts the task-3 monitoring stack; it is a no-op
+  # extra when the monitoring services did not change.
+  docker compose --profile monitoring up -d --remove-orphans
   for i in $(seq 1 30); do
     if curl -fsS http://127.0.0.1/api/v1/health >/dev/null; then
       echo "$new_sha" > "$DEPLOYED_SHA_FILE"
@@ -58,7 +60,7 @@ if [ "$new_sha" = "$deployed_sha" ]; then
   fi
   cd "$APP_DIR"
   # Cheap recovery first: containers may just be stopped/restarted, no rebuild.
-  docker compose up -d --remove-orphans 2>&1 | tail -n 2
+  docker compose --profile monitoring up -d --remove-orphans 2>&1 | tail -n 2
   sleep 20
   if curl -fsS http://127.0.0.1/api/v1/health >/dev/null 2>&1; then
     echo "up-to-date; stack recovered after up: $(git rev-parse --short HEAD)"
@@ -89,13 +91,14 @@ fi
 deploy_files="$(git diff --name-only "$deployed_sha" "$new_sha" | grep '^task-31/' || true)"
 api_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/api/|packages/|docker-compose\.yml|infra/docker/api\.Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|infra/certs/)' || true)"
 web_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/web/|packages/|docker-compose\.yml|infra/docker/web\.Dockerfile|infra/docker/web\.nginx\.conf|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json)' || true)"
+observer_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/observer/|infra/docker/observer\.Dockerfile)' || true)"
 
 echo "deploying $(git rev-parse --short "$new_sha") (deployed was $(git rev-parse --short "$deployed_sha"))..."
 git checkout -q -B "$BRANCH" "$new_sha"
 
-if [ -z "$api_changed" ] && [ -z "$web_changed" ]; then
+if [ -z "$api_changed" ] && [ -z "$web_changed" ] && [ -z "$observer_changed" ]; then
   echo "no image-relevant changes; restarting containers only"
-  docker compose up -d --remove-orphans
+  docker compose --profile monitoring up -d --remove-orphans
   for i in $(seq 1 24); do
     if curl -fsS http://127.0.0.1/api/v1/health >/dev/null; then
       echo "$new_sha" > "$DEPLOYED_SHA_FILE"
@@ -110,8 +113,11 @@ if [ -z "$api_changed" ] && [ -z "$web_changed" ]; then
   exit 1
 fi
 
+# Public monitoring images (prometheus, grafana, alertmanager, node-exporter)
+# need no build; only workspace images are rebuilt when their sources change.
 images=""
 [ -n "$api_changed" ] && images="api"
 [ -n "$web_changed" ] && images="$images web"
+[ -n "$observer_changed" ] && images="$images observer"
 
 deploy_stack "$images" || exit 1

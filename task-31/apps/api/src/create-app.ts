@@ -4,15 +4,23 @@ import { CoreModule } from "./config/core.module";
 import { ConfigService } from "./config/config.service";
 import { StructuredLogger } from "./common/logger";
 import { GlobalExceptionFilter } from "./common/exception.filter";
-import { resolveRequestId, runWithRequestContext } from "./common/request-context";
+import {
+  resolveRequestSource,
+  resolveRequestId,
+  runWithRequestContext,
+} from "./common/request-context";
+import { MetricsService } from "./telemetry/metrics.service";
+import { TelemetryModule } from "./telemetry/telemetry.module";
+import { httpMetricsMiddleware } from "./telemetry/http-metrics.middleware";
 
 export const BODY_LIMIT = "64kb";
 
 function requestContextMiddleware(req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void): void {
-  const headerValue = (req as { headers?: Record<string, unknown> }).headers?.["x-request-id"];
-  const requestId = resolveRequestId(headerValue);
+  const headers = (req as { headers?: Record<string, unknown> }).headers ?? {};
+  const requestId = resolveRequestId(headers["x-request-id"]);
+  const source = resolveRequestSource(headers["x-client"]);
   res.setHeader("x-request-id", requestId);
-  runWithRequestContext(requestId, next);
+  runWithRequestContext(requestId, next, source);
 }
 
 /**
@@ -24,6 +32,8 @@ export function configureApiApp(app: INestApplication): void {
   app.use(json({ limit: BODY_LIMIT }));
   app.use(urlencoded({ extended: false, limit: BODY_LIMIT }));
   app.use(requestContextMiddleware);
+  const metrics = app.select(TelemetryModule).get(MetricsService, { strict: false });
+  app.use(httpMetricsMiddleware(metrics));
 
   const logger = app.select(CoreModule).get(StructuredLogger, { strict: false });
   const config = app.select(CoreModule).get(ConfigService, { strict: false });

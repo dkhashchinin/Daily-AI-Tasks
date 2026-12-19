@@ -1,0 +1,15 @@
+# Grafana dashboard provisioning (task 3): exactly the three dashboards
+# required by the task, loaded from infra/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: investai-dashboards
+    orgId: 1
+    folder: InvestAI
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 60
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false
