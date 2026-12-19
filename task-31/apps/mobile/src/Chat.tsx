@@ -4,13 +4,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "@investai/api-client";
 import type { AgentActionResponse, AgentChatResponse, PendingAction } from "@investai/contracts";
 
@@ -250,7 +250,7 @@ const styles = {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     paddingHorizontal: 16,
-    paddingTop: 8 + (StatusBar.currentHeight ?? 0),
+    paddingTop: 8,
     paddingBottom: 8,
     borderBottomColor: palette.border,
     borderBottomWidth: 1,

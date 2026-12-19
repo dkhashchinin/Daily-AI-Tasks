@@ -4,13 +4,13 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "@investai/api-client";
 import type {
   PortfolioAnalysisResponse,
@@ -61,6 +61,14 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <Main />
+    </SafeAreaProvider>
+  );
+}
+
+function Main() {
   const [data, setData] = useState<PortfolioResponse | null>(null);
   const [portfolioError, setPortfolioError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -379,11 +387,7 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   centeredInline: { alignItems: "center", gap: 8, paddingVertical: 12 },
   content: { paddingHorizontal: 16, paddingBottom: 32, gap: 16 },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 12 + (StatusBar.currentHeight ?? 0),
-    paddingBottom: 4,
-  },
+  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   title: { color: palette.text, fontSize: 24, fontWeight: "700" },
   subtitle: { color: palette.muted, fontSize: 13, marginTop: 2 },
   card: {
