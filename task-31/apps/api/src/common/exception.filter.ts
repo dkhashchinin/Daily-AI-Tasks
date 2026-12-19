@@ -53,6 +53,11 @@ const AI_ERROR_TO_HTTP: Record<string, { status: number; code: string; message: 
     code: "AGENT_UNAVAILABLE",
     message: "AI-провайдер помощника недоступен. Попробуйте повторить запрос позже.",
   },
+  AGENT_LLM_PROVIDER_UNAVAILABLE: {
+    status: 503,
+    code: "AGENT_UNAVAILABLE",
+    message: "AI-провайдер помощника недоступен. Попробуйте повторить запрос позже.",
+  },
   AGENT_LLM_INVALID_RESPONSE: {
     status: 502,
     code: "AGENT_INVALID_RESPONSE",

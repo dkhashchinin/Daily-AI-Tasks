@@ -35,7 +35,9 @@ const SUSTAINED_SIZE = Number(process.env.RELIABILITY_SUSTAINED ?? 20);
 const QUEUE_SIZE = Number(process.env.RELIABILITY_QUEUE ?? 12);
 const REQUEST_TIMEOUT_MS = Number(process.env.RELIABILITY_TIMEOUT_MS ?? 120_000);
 
-const OUTAGE_PROMPT = "Какова текущая стоимость моего портфеля?";
+// Must require a real LLM call: a direct-answer prompt would be served
+// without the provider and always look "not degraded" during the outage.
+const OUTAGE_PROMPT = "Сделай краткий прогноз по портфелю на неделю";
 const DISTINCT_PROMPTS = [
   "Расскажи, что такое облигация",
   "Что такое дивидендная доходность и как её считать?",
