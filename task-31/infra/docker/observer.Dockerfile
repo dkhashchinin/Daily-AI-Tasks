@@ -6,7 +6,7 @@ WORKDIR /app
 RUN corepack enable
 
 # Manifests first for layer caching.
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.base.json ./
 COPY apps/observer/package.json apps/observer/
 
 RUN corepack pnpm install --filter @investai/observer --frozen-lockfile
