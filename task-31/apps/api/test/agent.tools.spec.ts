@@ -148,7 +148,7 @@ function makeRegistry(prismaOverrides: Record<string, unknown> = {}) {
 }
 
 describe("ToolsRegistry", () => {
-  it("exposes exactly 8 tools with provider-ready schemas", () => {
+  it("exposes exactly 12 tools with provider-ready schemas", () => {
     const { registry } = makeRegistry();
     expect(registry.names().sort()).toEqual(
       [
@@ -156,9 +156,13 @@ describe("ToolsRegistry", () => {
         "calculate_allocation",
         "create_note",
         "create_price_alert",
+        "delete_note",
+        "delete_price_alert",
         "get_portfolio",
         "get_positions",
         "get_price_history",
+        "get_user_lists",
+        "remove_from_watchlist",
         "search_knowledge_base",
       ].sort(),
     );
@@ -172,11 +176,11 @@ describe("ToolsRegistry", () => {
 
   it("marks mutating tools so the loop can defer them to confirmation", () => {
     const { registry } = makeRegistry();
-    for (const name of ["get_portfolio", "get_positions", "calculate_allocation", "get_price_history", "search_knowledge_base"]) {
+    for (const name of ["get_portfolio", "get_positions", "calculate_allocation", "get_price_history", "search_knowledge_base", "get_user_lists"]) {
       expect(registry.get(name)?.mutates).toBe(false);
       expect(registry.get(name)?.handler).toBeDefined();
     }
-    for (const name of ["add_to_watchlist", "create_note", "create_price_alert"]) {
+    for (const name of ["add_to_watchlist", "create_note", "create_price_alert", "remove_from_watchlist", "delete_note", "delete_price_alert"]) {
       const tool = registry.get(name);
       expect(tool?.mutates).toBe(true);
       expect(tool?.describe).toBeDefined();

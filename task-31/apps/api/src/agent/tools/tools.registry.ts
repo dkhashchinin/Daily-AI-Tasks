@@ -14,9 +14,13 @@ import {
   CalculateAllocationArgsSchema,
   CreateNoteArgsSchema,
   CreatePriceAlertArgsSchema,
+  DeleteNoteArgsSchema,
+  DeletePriceAlertArgsSchema,
   GetPortfolioArgsSchema,
   GetPositionsArgsSchema,
   GetPriceHistoryArgsSchema,
+  GetUserListsArgsSchema,
+  RemoveFromWatchlistArgsSchema,
   SearchKnowledgeBaseArgsSchema,
 } from "./tool-schemas";
 
@@ -147,9 +151,18 @@ export class ToolsRegistry {
         handler: async (args) => this.searchKnowledgeBase(args as z.infer<typeof SearchKnowledgeBaseArgsSchema>),
       },
       {
+        name: "get_user_lists",
+        description:
+          "Получить служебные данные пользователя: список наблюдения, записи дневника (с id и заголовками) и уведомления о цене (с id). Используй перед удалением записи или уведомления, чтобы указать точный id, а также когда пользователь спрашивает содержимое этих списков.",
+        mutates: false,
+        schema: GetUserListsArgsSchema,
+        jsonSchema: toProviderJsonSchema(GetUserListsArgsSchema),
+        handler: async () => this.getUserLists(),
+      },
+      {
         name: "add_to_watchlist",
         description:
-          "Добавить актив в список наблюдения пользователя (изменяющее действие — требует подтверждения пользователя). Не вызывай, если пользователь не просил добавить.",
+          "Добавить актив в список наблюдения пользователя (изменяющее действие — требует подтверждения). instrument — тикер или название: это может быть как бумага из портфеля, так и любой популярный актив российского рынка из каталога (например, «Т-Технологии», «Газпром», SBER, «Фонд ликвидности»). Если пользователь просит добавить конкретный актив — вызывай инструмент, а не отказывайся.",
         mutates: true,
         schema: AddToWatchlistArgsSchema,
         jsonSchema: toProviderJsonSchema(AddToWatchlistArgsSchema),
@@ -186,12 +199,76 @@ export class ToolsRegistry {
         },
         handler: async (args, ctx) => this.createPriceAlert(CreatePriceAlertArgsSchema.parse(args), ctx),
       },
+      {
+        name: "remove_from_watchlist",
+        description:
+          "Удалить актив из списка наблюдения пользователя (изменяющее действие — требует подтверждения). instrument — тикер или название, как в списке. Список наблюдения может содержать активы, которых нет в портфеле, — удаляй по названию из списка.",
+        mutates: true,
+        schema: RemoveFromWatchlistArgsSchema,
+        jsonSchema: toProviderJsonSchema(RemoveFromWatchlistArgsSchema),
+        describe: (raw) => {
+          const args = RemoveFromWatchlistArgsSchema.parse(raw);
+          return `Удалить «${args.instrument}» из списка наблюдения`;
+        },
+        handler: async (args, ctx) => this.removeFromWatchlist(RemoveFromWatchlistArgsSchema.parse(args), ctx),
+      },
+      {
+        name: "delete_note",
+        description:
+          "Удалить запись из инвестиционного дневника пользователя (изменяющее действие — требует подтверждения). Укажи noteId, если знаешь, иначе titleQuery — подстроку заголовка. Перед удалением без id получи записи через список дневника, чтобы не удалить не ту запись.",
+        mutates: true,
+        schema: DeleteNoteArgsSchema,
+        jsonSchema: toProviderJsonSchema(DeleteNoteArgsSchema),
+        describe: (raw) => {
+          const args = DeleteNoteArgsSchema.parse(raw);
+          return `Удалить запись дневника${args.titleQuery ? ` «${args.titleQuery}»` : ""}`;
+        },
+        handler: async (args, ctx) => this.deleteNote(DeleteNoteArgsSchema.parse(args), ctx),
+      },
+      {
+        name: "delete_price_alert",
+        description:
+          "Удалить уведомление о цене пользователя (изменяющее действие — требует подтверждения). Укажи alertId, если знаешь, иначе instrument (тикер или название) и опционально direction.",
+        mutates: true,
+        schema: DeletePriceAlertArgsSchema,
+        jsonSchema: toProviderJsonSchema(DeletePriceAlertArgsSchema),
+        describe: (raw) => {
+          const args = DeletePriceAlertArgsSchema.parse(raw);
+          const word = args.direction === "above" ? "выше" : args.direction === "below" ? "ниже" : "";
+          return `Удалить уведомление о цене${args.instrument ? ` «${args.instrument}»` : ""}${word ? ` ${word}` : ""}`.trim();
+        },
+        handler: async (args, ctx) => this.deletePriceAlert(DeletePriceAlertArgsSchema.parse(args), ctx),
+      },
     ];
 
     return new Map(defs.map((d) => [d.name, d]));
   }
 
   // --- read tool implementations ---------------------------------------------
+
+  private async getUserLists(): Promise<unknown> {
+    const [watchlist, notes, alerts] = await Promise.all([
+      this.prisma.watchlistItem.findMany({ orderBy: { createdAt: "asc" } }),
+      this.prisma.note.findMany({ orderBy: { createdAt: "desc" } }),
+      this.prisma.priceAlert.findMany({ orderBy: { createdAt: "desc" } }),
+    ]);
+    return {
+      watchlist: watchlist.map((i) => ({ ticker: i.ticker, name: i.name })),
+      notes: notes.map((n) => ({
+        noteId: n.id,
+        title: n.title,
+        body: n.body.length > 200 ? `${n.body.slice(0, 200)}…` : n.body,
+        createdAt: n.createdAt.toISOString(),
+      })),
+      alerts: alerts.map((a) => ({
+        alertId: a.id,
+        ticker: a.ticker,
+        name: a.name,
+        direction: a.direction,
+        priceRub: a.priceMinor / 100,
+      })),
+    };
+  }
 
   private async getPortfolio(): Promise<unknown> {
     const p = await this.portfolioService.getPortfolioResponse();
@@ -404,6 +481,111 @@ export class ToolsRegistry {
       direction: alert.direction,
       priceRub: priceMinor / 100,
       note: "Уведомление сохранено; движок автоматического срабатывания появится позже.",
+    };
+  }
+
+  // --- mutating removal tools (confirm-only) -----------------------------------
+
+  private async removeFromWatchlist(
+    args: z.infer<typeof RemoveFromWatchlistArgsSchema>,
+    ctx: ToolExecutionContext,
+  ): Promise<unknown> {
+    // Watchlist items are always directory/portfolio tickers, but resolve the
+    // user's wording first and fall back to an exact ticker match on the list.
+    const p = await this.portfolioService.getPortfolioResponse();
+    const resolved = resolveInstrument({ query: args.instrument, positions: p.portfolio.positions });
+    const items = await this.prisma.watchlistItem.findMany({ where: { userId: ctx.userId } });
+    const target =
+      (resolved && items.find((i) => i.ticker === resolved.ticker)) ||
+      items.find((i) => i.ticker.toUpperCase() === args.instrument.trim().toUpperCase());
+    if (!target) {
+      throw new ToolError(
+        `«${args.instrument}» нет в списке наблюдения. Сообщи пользователю, что такого актива в списке нет, и ничего не удаляй.`,
+      );
+    }
+    await this.prisma.watchlistItem.delete({ where: { id: target.id } });
+    return { deleted: true, ticker: target.ticker, name: target.name };
+  }
+
+  private async deleteNote(
+    args: z.infer<typeof DeleteNoteArgsSchema>,
+    ctx: ToolExecutionContext,
+  ): Promise<unknown> {
+    let target: { id: string; title: string } | null = null;
+    if (args.noteId) {
+      const note = await this.prisma.note.findUnique({ where: { id: args.noteId } });
+      if (note && note.userId === ctx.userId) target = { id: note.id, title: note.title };
+    } else if (args.titleQuery) {
+      const norm = args.titleQuery.toLowerCase().trim();
+      const notes = await this.prisma.note.findMany({
+        where: { userId: ctx.userId },
+        orderBy: { createdAt: "desc" },
+      });
+      const matches = notes.filter((n) => n.title.toLowerCase().includes(norm));
+      if (matches.length > 1) {
+        throw new ToolError(
+          `По запросу «${args.titleQuery}» найдено ${matches.length} записей (${matches
+            .slice(0, 5)
+            .map((n) => `«${n.title}»`)
+            .join(", ")}). Уточни у пользователя, какую удалить, и повтори с noteId.`,
+        );
+      }
+      target = matches.length > 0 ? { id: matches[0]!.id, title: matches[0]!.title } : null;
+    }
+    if (!target) {
+      throw new ToolError(
+        `Запись дневника не найдена${args.titleQuery ? ` по запросу «${args.titleQuery}»` : ""}. Сообщи пользователю и ничего не удаляй.`,
+      );
+    }
+    await this.prisma.note.delete({ where: { id: target.id } });
+    return { deleted: true, noteId: target.id, title: target.title };
+  }
+
+  private async deletePriceAlert(
+    args: z.infer<typeof DeletePriceAlertArgsSchema>,
+    ctx: ToolExecutionContext,
+  ): Promise<unknown> {
+    let alerts = await this.prisma.priceAlert.findMany({
+      where: { userId: ctx.userId },
+      orderBy: { createdAt: "desc" },
+    });
+    if (args.alertId) alerts = alerts.filter((a) => a.id === args.alertId);
+    if (args.direction) alerts = alerts.filter((a) => a.direction === args.direction);
+    if (!args.alertId && args.instrument) {
+      const p = await this.portfolioService.getPortfolioResponse();
+      const resolved = resolveInstrument({ query: args.instrument, positions: p.portfolio.positions });
+      const norm = args.instrument.toLowerCase().trim();
+      alerts = alerts.filter(
+        (a) =>
+          (resolved && a.ticker === resolved.ticker) ||
+          a.ticker.toLowerCase() === norm ||
+          a.name.toLowerCase().includes(norm),
+      );
+    }
+    if (alerts.length === 0) {
+      throw new ToolError(
+        `Подходящих уведомлений о цене не найдено. Сообщи пользователю и ничего не удаляй.`,
+      );
+    }
+    if (alerts.length > 1) {
+      throw new ToolError(
+        `Найдено ${alerts.length} подходящих уведомлений (${alerts
+          .slice(0, 5)
+          .map((a) => `${a.ticker} ${a.direction === "above" ? "выше" : "ниже"} ${a.priceMinor / 100} ₽`)
+          .join("; ")}). Уточни у пользователя, какое удалить, и повтори с alertId.`,
+      );
+    }
+    const target = alerts[0];
+    if (!target) {
+      throw new ToolError(`Подходящих уведомлений о цене не найдено. Сообщи пользователю и ничего не удаляй.`);
+    }
+    await this.prisma.priceAlert.delete({ where: { id: target.id } });
+    return {
+      deleted: true,
+      alertId: target.id,
+      ticker: target.ticker,
+      direction: target.direction,
+      priceRub: target.priceMinor / 100,
     };
   }
 }

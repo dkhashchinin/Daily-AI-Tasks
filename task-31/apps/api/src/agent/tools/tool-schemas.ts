@@ -72,6 +72,9 @@ export const SearchKnowledgeBaseArgsSchema = z
   .strict();
 export type SearchKnowledgeBaseArgs = z.infer<typeof SearchKnowledgeBaseArgsSchema>;
 
+export const GetUserListsArgsSchema = z.object({}).strict();
+export type GetUserListsArgs = z.infer<typeof GetUserListsArgsSchema>;
+
 // --- mutating tools (execute ONLY after user confirmation) -------------------
 
 export const AddToWatchlistArgsSchema = z
@@ -103,3 +106,42 @@ export const CreatePriceAlertArgsSchema = z
   })
   .strict();
 export type CreatePriceAlertArgs = z.infer<typeof CreatePriceAlertArgsSchema>;
+
+export const RemoveFromWatchlistArgsSchema = z
+  .object({
+    instrument: z
+      .string()
+      .min(2)
+      .max(80)
+      .describe("Актив для удаления из списка наблюдения: тикер или название (как в списке)"),
+  })
+  .strict();
+export type RemoveFromWatchlistArgs = z.infer<typeof RemoveFromWatchlistArgsSchema>;
+
+export const DeleteNoteArgsSchema = z
+  .object({
+    noteId: z.string().uuid().optional().describe("Точный id записи дневника, если известен"),
+    titleQuery: z
+      .string()
+      .min(2)
+      .max(200)
+      .optional()
+      .describe("Подстрока заголовка записи для поиска (используется, если id не указан)"),
+  })
+  .strict()
+  .refine((v) => v.noteId !== undefined || v.titleQuery !== undefined, {
+    message: "Нужен noteId или titleQuery",
+  });
+export type DeleteNoteArgs = z.infer<typeof DeleteNoteArgsSchema>;
+
+export const DeletePriceAlertArgsSchema = z
+  .object({
+    alertId: z.string().uuid().optional().describe("Точный id уведомления, если известен"),
+    instrument: z.string().min(2).max(80).optional().describe("Актив уведомления: тикер или название"),
+    direction: z.enum(["above", "below"]).optional().describe("Фильтр по условию уведомления"),
+  })
+  .strict()
+  .refine((v) => v.alertId !== undefined || v.instrument !== undefined, {
+    message: "Нужен alertId или instrument",
+  });
+export type DeletePriceAlertArgs = z.infer<typeof DeletePriceAlertArgsSchema>;
