@@ -4,7 +4,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  SafeAreaView,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   View,
@@ -37,7 +39,7 @@ const QUICK_PROMPTS = [
   "Создай заметку в дневнике",
 ];
 
-export function Chat() {
+export function ChatScreen({ onBack }: { onBack: () => void }) {
   const [entries, setEntries] = useState<ChatEntry[]>([
     {
       id: "welcome",
@@ -122,82 +124,98 @@ export function Chat() {
   );
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>AI-помощник</Text>
-      <Text style={styles.muted}>
-        Отвечает на вопросы о портфеле и стратегии. Изменяющие действия — после подтверждения.
-      </Text>
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" />
 
-      <ScrollView ref={scrollRef} style={styles.log}>
-        {entries.map((e) => (
-          <View
-            key={e.id}
-            style={[styles.bubbleRow, e.role === "user" ? styles.rowEnd : styles.rowStart]}
-          >
-            <Text style={[styles.bubble, e.role === "user" ? styles.bubbleUser : styles.bubbleAssistant]}>
-              {e.text}
-            </Text>
-          </View>
-        ))}
-
-        {pending ? (
-          <View style={styles.confirmCard}>
-            <Text style={styles.confirmTitle}>Требуется подтверждение</Text>
-            <Text style={styles.confirmText}>{pending.description}</Text>
-            <View style={styles.buttonRow}>
-              <Pressable
-                style={[styles.actionButton, styles.confirmButton]}
-                disabled={actionBusy !== null}
-                onPress={() => void resolveAction("confirm")}
-              >
-                <Text style={styles.actionButtonText}>
-                  {actionBusy === "confirm" ? "Выполняем…" : "Подтвердить"}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.actionButton, styles.cancelButton]}
-                disabled={actionBusy !== null}
-                onPress={() => void resolveAction("cancel")}
-              >
-                <Text style={styles.actionButtonTextCancel}>
-                  {actionBusy === "cancel" ? "Отменяем…" : "Отменить"}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-
-        {sending ? <Text style={styles.muted}>Помощник думает…</Text> : null}
-
-        {lastMeta && lastMeta.toolCalls.length > 0 && !sending ? (
-          <View style={styles.toolCard}>
-            <Text style={styles.toolTitle}>Что сделал помощник</Text>
-            {lastMeta.toolCalls.map((tc, i) => (
-              <Text key={String(i)} style={styles.toolLine}>
-                {tc.ok ? "✓" : "✗"} {tc.name}
-                {tc.error ? ` — ${tc.error}` : ` — ${String(tc.durationMs)} мс`}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
-
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-      <View style={styles.quickRow}>
-        {QUICK_PROMPTS.map((q) => (
-          <Pressable
-            key={q}
-            style={styles.chip}
-            disabled={sending}
-            onPress={() => void send(q)}
-          >
-            <Text style={styles.chipText}>{q}</Text>
-          </Pressable>
-        ))}
+      <View style={styles.header}>
+        <Pressable onPress={onBack} hitSlop={10}>
+          <Text style={styles.backText}>← Назад</Text>
+        </Pressable>
+        <Text style={styles.title}>AI-помощник</Text>
+        <View style={styles.headerSpacer} />
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+      >
+        <ScrollView
+          ref={scrollRef}
+          style={styles.log}
+          contentContainerStyle={styles.logContent}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        >
+          {entries.map((e) => (
+            <View
+              key={e.id}
+              style={[styles.bubbleRow, e.role === "user" ? styles.rowEnd : styles.rowStart]}
+            >
+              <Text style={[styles.bubble, e.role === "user" ? styles.bubbleUser : styles.bubbleAssistant]}>
+                {e.text}
+              </Text>
+            </View>
+          ))}
+
+          {pending ? (
+            <View style={styles.confirmCard}>
+              <Text style={styles.confirmTitle}>Требуется подтверждение</Text>
+              <Text style={styles.confirmText}>{pending.description}</Text>
+              <View style={styles.buttonRow}>
+                <Pressable
+                  style={[styles.actionButton, styles.confirmButton]}
+                  disabled={actionBusy !== null}
+                  onPress={() => void resolveAction("confirm")}
+                >
+                  <Text style={styles.actionButtonText}>
+                    {actionBusy === "confirm" ? "Выполняем…" : "Подтвердить"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.actionButton, styles.cancelButton]}
+                  disabled={actionBusy !== null}
+                  onPress={() => void resolveAction("cancel")}
+                >
+                  <Text style={styles.actionButtonTextCancel}>
+                    {actionBusy === "cancel" ? "Отменяем…" : "Отменить"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
+          {sending ? <Text style={styles.muted}>Помощник думает…</Text> : null}
+
+          {lastMeta && lastMeta.toolCalls.length > 0 && !sending ? (
+            <View style={styles.toolCard}>
+              <Text style={styles.toolTitle}>Что сделал помощник</Text>
+              {lastMeta.toolCalls.map((tc, i) => (
+                <Text key={String(i)} style={styles.toolLine}>
+                  {tc.ok ? "✓" : "✗"} {tc.name}
+                  {tc.error ? ` — ${tc.error}` : ` — ${String(tc.durationMs)} мс`}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+        <View style={styles.quickRow}>
+          {QUICK_PROMPTS.map((q) => (
+            <Pressable
+              key={q}
+              style={styles.chip}
+              disabled={sending}
+              onPress={() => void send(q)}
+            >
+              <Text style={styles.chipText}>{q}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         <View style={styles.inputRow}>
           <TextInput
             style={styles.input}
@@ -221,22 +239,28 @@ export function Chat() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = {
-  card: {
-    backgroundColor: palette.card,
-    borderColor: palette.border,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
-    gap: 8,
+  screen: { flex: 1, backgroundColor: palette.background },
+  flex: { flex: 1 },
+  header: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingHorizontal: 16,
+    paddingTop: 8 + (StatusBar.currentHeight ?? 0),
+    paddingBottom: 8,
+    borderBottomColor: palette.border,
+    borderBottomWidth: 1,
   },
-  cardTitle: { color: palette.text, fontSize: 17, fontWeight: "700" as const },
+  backText: { color: palette.accent, fontSize: 15, fontWeight: "600" as const },
+  title: { color: palette.text, fontSize: 17, fontWeight: "700" as const, flex: 1, textAlign: "center" as const },
+  headerSpacer: { width: 62 },
+  log: { flex: 1 },
+  logContent: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   muted: { color: palette.muted, fontSize: 13 },
-  log: { maxHeight: 380, minHeight: 140, gap: 8 },
   bubbleRow: { flexDirection: "row" as const },
   rowEnd: { justifyContent: "flex-end" as const },
   rowStart: { justifyContent: "flex-start" as const },
@@ -280,8 +304,14 @@ const styles = {
   },
   toolTitle: { color: palette.muted, fontSize: 11, fontWeight: "700" as const, marginBottom: 2 },
   toolLine: { color: palette.muted, fontSize: 12 },
-  errorText: { color: palette.danger, fontSize: 13 },
-  quickRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 },
+  errorText: { color: palette.danger, fontSize: 13, paddingHorizontal: 16 },
+  quickRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
   chip: {
     borderColor: palette.border,
     borderWidth: 1,
@@ -290,7 +320,14 @@ const styles = {
     paddingVertical: 6,
   },
   chipText: { color: palette.muted, fontSize: 12 },
-  inputRow: { flexDirection: "row" as const, gap: 8, alignItems: "flex-end" as const },
+  inputRow: {
+    flexDirection: "row" as const,
+    gap: 8,
+    alignItems: "flex-end" as const,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
   input: {
     flex: 1,
     borderColor: palette.border,
@@ -301,6 +338,7 @@ const styles = {
     color: palette.text,
     fontSize: 14,
     minHeight: 44,
+    maxHeight: 120,
   },
   sendButton: {
     backgroundColor: palette.accent,

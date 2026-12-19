@@ -12,10 +12,13 @@ import {
   View,
 } from "react-native";
 import { ApiError } from "@investai/api-client";
-import type { PortfolioAnalysisResponse, PortfolioResponse } from "@investai/contracts";
+import type {
+  PortfolioAnalysisResponse,
+  PortfolioResponse,
+} from "@investai/contracts";
 
 import { api, DEMO_QUESTION } from "./src/api";
-import { Chat } from "./src/Chat";
+import { ChatScreen } from "./src/Chat";
 import {
   formatMinor,
   formatPercent,
@@ -66,6 +69,40 @@ export default function App() {
   const [analysis, setAnalysis] = useState<PortfolioAnalysisResponse | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [listsKey, setListsKey] = useState(0);
+  const [lists, setLists] = useState<{
+    watchlist: { ticker: string; name: string }[];
+    notes: { title: string; body: string }[];
+    alerts: { ticker: string; name: string; direction: "above" | "below"; priceMinor: number; currency: string }[];
+  } | null>(null);
+  const [listsError, setListsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setListsError(null);
+    Promise.all([api.getWatchlist(), api.getNotes(), api.getPriceAlerts()])
+      .then(([watchlist, notes, alerts]) => {
+        if (cancelled) return;
+        setLists({
+          watchlist: watchlist.items.map((i) => ({ ticker: i.ticker, name: i.name })),
+          notes: notes.items.map((i) => ({ title: i.title, body: i.body })),
+          alerts: alerts.items.map((i) => ({
+            ticker: i.ticker,
+            name: i.name,
+            direction: i.direction,
+            priceMinor: i.price.amountMinor,
+            currency: i.price.currency,
+          })),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setListsError("Данные помощника недоступны.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listsKey]);
 
   const loadPortfolio = useCallback(async (silent: boolean) => {
     if (silent) {
@@ -166,6 +203,13 @@ export default function App() {
   const plPositive = summary.profitOrLoss.amountMinor > 0;
   const plColor = plPositive ? palette.accent : palette.danger;
 
+  if (chatOpen) {
+    return <ChatScreen onBack={() => { setChatOpen(false); setListsKey((k) => k + 1); }} />;
+  }
+
+  const hasLists =
+    !!lists && (lists.watchlist.length > 0 || lists.notes.length > 0 || lists.alerts.length > 0);
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -223,7 +267,60 @@ export default function App() {
           }
         />
 
-        <Chat />
+        <Pressable style={styles.card} onPress={() => setChatOpen(true)}>
+          <Text style={styles.cardTitle}>AI-помощник</Text>
+          <Text style={styles.muted}>
+            Отвечает на вопросы о портфеле и стратегии. Изменяющие действия — после подтверждения.
+          </Text>
+          <View style={styles.button}>
+            <Text style={styles.buttonText}>Открыть чат</Text>
+          </View>
+        </Pressable>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Данные помощника</Text>
+          <Text style={styles.muted}>
+            Результаты изменяющих действий помощника (наблюдение, дневник, уведомления о цене).
+          </Text>
+          {listsError ? <Text style={styles.errorText}>{listsError}</Text> : null}
+          {lists && !hasLists ? (
+            <Text style={styles.muted}>
+              Пока пусто. Попросите помощника добавить актив в наблюдение, создать заметку или
+              уведомление о цене — результаты появятся здесь.
+            </Text>
+          ) : null}
+          {lists && lists.watchlist.length > 0 ? (
+            <View style={styles.listBlock}>
+              <Text style={styles.sectionHeader}>Список наблюдения</Text>
+              {lists.watchlist.map((item) => (
+                <Text key={item.ticker} style={styles.listLine}>
+                  • {item.ticker} — {item.name}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+          {lists && lists.notes.length > 0 ? (
+            <View style={styles.listBlock}>
+              <Text style={styles.sectionHeader}>Дневник</Text>
+              {lists.notes.map((note, i) => (
+                <Text key={String(i)} style={styles.listLine}>
+                  • {note.title}: {note.body}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+          {lists && lists.alerts.length > 0 ? (
+            <View style={styles.listBlock}>
+              <Text style={styles.sectionHeader}>Уведомления о цене</Text>
+              {lists.alerts.map((alert, i) => (
+                <Text key={String(i)} style={styles.listLine}>
+                  • {alert.ticker} {alert.direction === "above" ? "выше" : "ниже"}{" "}
+                  {formatMinor(alert.priceMinor, alert.currency)}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+        </View>
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>AI-анализ портфеля</Text>
@@ -282,7 +379,11 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   centeredInline: { alignItems: "center", gap: 8, paddingVertical: 12 },
   content: { paddingHorizontal: 16, paddingBottom: 32, gap: 16 },
-  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 12 + (StatusBar.currentHeight ?? 0),
+    paddingBottom: 4,
+  },
   title: { color: palette.text, fontSize: 24, fontWeight: "700" },
   subtitle: { color: palette.muted, fontSize: 13, marginTop: 2 },
   card: {
@@ -330,6 +431,8 @@ const styles = StyleSheet.create({
   analysis: { marginTop: 12, gap: 10 },
   section: { gap: 4 },
   sectionHeader: { color: palette.text, fontSize: 14, fontWeight: "700" },
+  listBlock: { marginTop: 10, gap: 4 },
+  listLine: { color: palette.text, fontSize: 13, lineHeight: 18 },
   bullet: { color: palette.text, fontSize: 13, lineHeight: 19 },
   errorText: { color: palette.danger, fontSize: 13 },
   disclaimer: { color: palette.muted, fontSize: 11, lineHeight: 16, paddingHorizontal: 4 },
