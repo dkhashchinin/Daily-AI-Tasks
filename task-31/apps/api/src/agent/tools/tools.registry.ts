@@ -309,6 +309,9 @@ export class ToolsRegistry {
       pos.name,
       pos.currentPrice.amountMinor / 100,
       args.days ?? 30,
+      // Position id is the T-Invest instrumentId (uid/figi) in live mode;
+      // lets the service fetch real candles instead of the demo series.
+      pos.id,
     );
   }
 

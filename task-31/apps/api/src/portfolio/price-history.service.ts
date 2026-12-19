@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "../config/config.service";
+import {
+  GetCandlesResponseSchema,
+  T_INVEST_PATHS,
+  quotationToMinorUnits,
+  tinvestFetch,
+} from "./tinvest/tinvest.client";
 
 export interface PriceHistoryPoint {
   /** YYYY-MM-DD */
@@ -10,8 +17,8 @@ export interface PriceHistoryPoint {
 export interface PriceHistory {
   ticker: string;
   name: string;
-  isDemo: true;
-  note: string;
+  isDemo: boolean;
+  note?: string;
   periodDays: number;
   points: PriceHistoryPoint[];
   firstCloseRub: number;
@@ -19,18 +26,109 @@ export interface PriceHistory {
   changePercent: number;
 }
 
+const MIN_LIVE_POINTS = 2;
+const CANDLE_INTERVAL_DAY = "CANDLE_INTERVAL_DAY";
+const DAY_MS = 24 * 3600 * 1000;
+
 /**
- * Deterministic mock price history for BROKER_MODE=mock (task 3, tool 4).
+ * Daily close price history for the agent's get_price_history tool.
  *
- * The series is a pure function of (ticker, days): a seeded PRNG (mulberry32,
- * seed from the ticker hash) produces a plausible random walk ending near the
- * current demo price. Same ticker + same period => byte-identical output, so
- * demos are reproducible. Data is explicitly marked as demo.
+ * - BROKER_MODE=mock (or no instrument id / no token): deterministic demo
+ *   series, explicitly marked isDemo.
+ * - BROKER_MODE=sandbox|live with a real T-Invest token: real daily candles
+ *   from the MarketDataService (read-only). On any failure it degrades to the
+ *   demo series with an honest note instead of throwing.
  */
 @Injectable()
 export class PriceHistoryService {
-  /** Generates daily closes for the last `days` calendar days (inclusive today). */
-  history(ticker: string, name: string, currentPriceRub: number, days: number): PriceHistory {
+  /** Injectable HTTP transport (overridden in tests). */
+  fetchImpl: typeof tinvestFetch = tinvestFetch;
+
+  constructor(private readonly config: ConfigService) {}
+
+  async history(
+    ticker: string,
+    name: string,
+    currentPriceRub: number,
+    days: number,
+    instrumentId?: string,
+  ): Promise<PriceHistory> {
+    if (this.canFetchLive() && instrumentId) {
+      const live = await this.tryLiveHistory(ticker, name, days, instrumentId);
+      if (live) return live;
+      const demo = this.demoHistory(ticker, name, currentPriceRub, days);
+      return {
+        ...demo,
+        note: "Реальные котировки Т-Инвестиций временно недоступны; показана демо-история — она не является реальными котировками.",
+      };
+    }
+    return this.demoHistory(ticker, name, currentPriceRub, days);
+  }
+
+  private canFetchLive(): boolean {
+    return this.config.env.BROKER_MODE !== "mock" && this.config.env.T_INVEST_TOKEN.length > 0;
+  }
+
+  private async tryLiveHistory(
+    ticker: string,
+    name: string,
+    days: number,
+    instrumentId: string,
+  ): Promise<PriceHistory | null> {
+    try {
+      const to = new Date();
+      // Small margin so weekends/holidays at the start of the window still
+      // yield the requested number of trading days.
+      const from = new Date(to.getTime() - (days + 4) * DAY_MS);
+      const res = await this.fetchImpl(
+        this.config,
+        T_INVEST_PATHS.candles,
+        {
+          instrumentId,
+          interval: CANDLE_INTERVAL_DAY,
+          fromIsoString: from.toISOString(),
+          toIsoString: to.toISOString(),
+        },
+        GetCandlesResponseSchema.parse,
+      );
+
+      const points = [...res.candles]
+        .map((c) => ({
+          date: c.time.slice(0, 10),
+          closeRub: quotationToMinorUnits(c.close) / 100,
+        }))
+        .filter((p) => p.date.length === 10 && Number.isFinite(p.closeRub) && p.closeRub > 0)
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+      if (points.length < MIN_LIVE_POINTS) return null;
+
+      const first = points[0]!;
+      const last = points[points.length - 1]!;
+      const changePercent =
+        first.closeRub === 0
+          ? 0
+          : Math.round(((last.closeRub - first.closeRub) / first.closeRub) * 10000) / 100;
+      return {
+        ticker,
+        name,
+        isDemo: false,
+        periodDays: days,
+        points,
+        firstCloseRub: first.closeRub,
+        lastCloseRub: last.closeRub,
+        changePercent,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private demoHistory(
+    ticker: string,
+    name: string,
+    currentPriceRub: number,
+    days: number,
+  ): PriceHistory {
     const points = this.generate(ticker, currentPriceRub, days);
     const first = points[0] ?? { date: "", closeRub: currentPriceRub };
     const last = points[points.length - 1] ?? first;
@@ -68,7 +166,7 @@ export class PriceHistoryService {
 
     const today = new Date();
     const points: PriceHistoryPoint[] = closes.map((close, i) => {
-      const d = new Date(today.getTime() - (n - 1 - i) * 24 * 3600 * 1000);
+      const d = new Date(today.getTime() - (n - 1 - i) * DAY_MS);
       return {
         date: d.toISOString().slice(0, 10),
         closeRub: Math.round(close * 100) / 100,

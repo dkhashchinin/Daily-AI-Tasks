@@ -20,6 +20,8 @@ export const T_INVEST_PATHS = {
   accounts: "tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts",
   portfolio: "tinkoff.public.invest.api.contract.v1.OperationsService/GetPortfolio",
   instrument: "tinkoff.public.invest.api.contract.v1.InstrumentsService/GetInstrumentBy",
+  lastPrices: "tinkoff.public.invest.api.contract.v1.MarketDataService/GetLastPrices",
+  candles: "tinkoff.public.invest.api.contract.v1.MarketDataService/GetCandles",
 } as const;
 
 export const QuotationSchema = z.object({
@@ -74,6 +76,31 @@ export const GetInstrumentByResponseSchema = z.object({
     .nullable(),
 });
 export type GetInstrumentByResponse = z.infer<typeof GetInstrumentByResponseSchema>;
+
+export const GetLastPricesResponseSchema = z.object({
+  lastPrices: z
+    .array(
+      z.object({
+        figi: z.string(),
+        price: QuotationSchema.optional().nullable(),
+      }),
+    )
+    .default([]),
+});
+export type GetLastPricesResponse = z.infer<typeof GetLastPricesResponseSchema>;
+
+export const GetCandlesResponseSchema = z.object({
+  candles: z
+    .array(
+      z.object({
+        open: QuotationSchema.optional().nullable(),
+        close: QuotationSchema.optional().nullable(),
+        time: z.string(),
+      }),
+    )
+    .default([]),
+});
+export type GetCandlesResponse = z.infer<typeof GetCandlesResponseSchema>;
 
 /** POST {base}/{method} with Bearer auth; returns parsed JSON or throws. */
 export async function tinvestFetch<T>(

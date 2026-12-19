@@ -211,7 +211,9 @@ describe("ToolsRegistry", () => {
       userId: "u",
       dataMode: "mock",
     });
-    expect(priceHistory.history).toHaveBeenCalledWith("SBER", "Сбербанк", 315, 30);  });
+    // Positions in this fixture have no id, so the 5th arg is undefined.
+    expect(priceHistory.history).toHaveBeenCalledWith("SBER", "Сбербанк", 315, 30, undefined);
+  });
 
   it("get_price_history honestly fails for an unknown ticker", async () => {
     const { registry } = makeRegistry();
