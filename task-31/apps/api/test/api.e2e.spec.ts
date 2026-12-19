@@ -4,6 +4,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
 import { configureApiApp } from "../src/create-app";
+import { caches } from "../src/gateway/caches";
 import { AI_PROVIDER, AiError, type AiProvider } from "../src/ai/ai.types";
 
 const VALID_MODEL_JSON = {
@@ -117,6 +118,9 @@ describe("POST /api/v1/ai/portfolio-analysis", () => {
   });
 
   it("maps AI provider failure to a unified 503 error", async () => {
+    // Module-level caches persist across apps in this worker: the first test
+    // cached the default-question analysis, so clear it to exercise the error path.
+    caches.analysis.clear();
     const failing = await buildApp(
       makeAiMock(
         vi.fn(async () => {
@@ -134,6 +138,7 @@ describe("POST /api/v1/ai/portfolio-analysis", () => {
   });
 
   it("maps AI timeout to 504", async () => {
+    caches.analysis.clear();
     const timingOut = await buildApp(
       makeAiMock(
         vi.fn(async () => {
@@ -150,6 +155,7 @@ describe("POST /api/v1/ai/portfolio-analysis", () => {
   });
 
   it("maps invalid model output to a unified 502 error", async () => {
+    caches.analysis.clear();
     const garbage = await buildApp(
       makeAiMock(
         vi.fn(async () => ({
@@ -169,6 +175,7 @@ describe("POST /api/v1/ai/portfolio-analysis", () => {
   });
 
   it("maps unconfigured AI to 503 AI_NOT_CONFIGURED", async () => {
+    caches.analysis.clear();
     const unconfigured = await buildApp(
       makeAiMock(
         vi.fn(async () => {
@@ -188,7 +195,9 @@ describe("POST /api/v1/ai/portfolio-analysis", () => {
   });
 
   it("rate-limits excessive AI requests with 429", async () => {
-    process.env.AI_RATE_LIMIT_MAX = "2";
+    caches.analysis.clear();
+    // Task 4: the AI rate limit moved to per-user admission (AI_USER_REQUESTS_PER_MINUTE).
+    process.env.AI_USER_REQUESTS_PER_MINUTE = "2";
     const limited = await buildApp(makeAiMock());
     try {
       await request(limited.getHttpServer()).post("/api/v1/ai/portfolio-analysis").send({}).expect(200);
@@ -199,7 +208,7 @@ describe("POST /api/v1/ai/portfolio-analysis", () => {
         .expect(429);
       expect(res.body.error).toBe("RATE_LIMITED");
     } finally {
-      process.env.AI_RATE_LIMIT_MAX = "100";
+      process.env.AI_USER_REQUESTS_PER_MINUTE = "10";
       await limited.close();
     }
   });

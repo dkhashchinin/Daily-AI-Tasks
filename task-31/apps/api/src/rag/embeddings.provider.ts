@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "../config/config.service";
 import { StructuredLogger } from "../common/logger";
 import { TelemetryService } from "../telemetry/telemetry.service";
+import { caches } from "../gateway/caches";
+import { hashKey } from "../gateway/llm-cache";
 
 export class EmbeddingError extends Error {
   constructor(
@@ -139,10 +141,22 @@ export class EmbeddingsProvider {
   }
 
   async embedOne(text: string, meta?: EmbedMeta): Promise<number[]> {
+    // Task 4 §4: embeddings cache for single-query lookups (the RAG hot path).
+    // Ingestion batches are one-shot and stay uncached.
+    const cacheKey = hashKey("emb", this.model, text.trim().toLowerCase());
+    const hit = caches.embeddings.get<{ vector: number[] }>(cacheKey);
+    if (hit) {
+      this.telemetry.observeCache("embeddings", true);
+      return hit.value.vector;
+    }
+    this.telemetry.observeCache("embeddings", false);
     const [vec] = await this.embed([text], meta);
     if (!vec) {
       throw new EmbeddingError("EMBEDDINGS_UNAVAILABLE", "Провайдер не вернул эмбеддинг для текста");
     }
+    caches.embeddings.set(cacheKey, { vector: vec }, this.config.env.AI_CACHE_EMBEDDINGS_TTL_MS, {
+      createdAt: new Date().toISOString(),
+    });
     return vec;
   }
 }

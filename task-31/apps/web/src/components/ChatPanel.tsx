@@ -125,6 +125,41 @@ export function ChatPanel({ onActionResolved }: { onActionResolved?: () => void 
           setConfirmState({ action: res.pendingAction, busy: null });
         }
       } catch (err) {
+        const apiError = err instanceof ApiError ? err : null;
+        // Task 4 §11: on 429/AI-unavailable the chat falls back to the
+        // deterministic auto-report so the user still gets portfolio facts.
+        if (apiError && (apiError.status === 429 || [502, 503, 504].includes(apiError.status ?? 0))) {
+          try {
+            const report = await apiClient.getAutoReport();
+            const largest = report.largestPosition
+              ? `${report.largestPosition.name} — ${report.largestPosition.weightPercent.toFixed(1)}%`
+              : "нет данных";
+            const warnings = report.concentrationWarnings
+              .map((w) => `• ${w.name} (${w.ticker}) — ${w.weightPercent.toFixed(1)}%`)
+              .join("\n");
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: `a-${Date.now()}`,
+                role: "assistant",
+                text:
+                  `${report.notice}\n\n` +
+                  `Всего в портфеле: ${(report.totalValue.amountMinor / 100).toLocaleString("ru-RU", { style: "currency", currency: "RUB" })}\n` +
+                  `Прибыль/убыток: ${(report.profitOrLoss.amountMinor / 100).toLocaleString("ru-RU", { style: "currency", currency: "RUB" })} (${report.profitOrLossPercent.toFixed(1)}%)\n` +
+                  `Позиций: ${report.positionsCount}; крупнейшая: ${largest}` +
+                  (warnings ? `\n\nВысокая концентрация:\n${warnings}` : ""),
+              },
+            ]);
+            setError(
+              apiError.status === 429
+                ? `Достигнут лимит сообщений. Повторите через ${apiError.body?.retryAfterSeconds ?? 60} сек — пока показан автоотчёт портфеля.`
+                : "AI временно недоступен — показан автоотчёт портфеля.",
+            );
+            return;
+          } catch {
+            // auto-report also failed → fall through to the plain error
+          }
+        }
         setError(
           err instanceof ApiError || err instanceof Error
             ? err.message
@@ -184,6 +219,15 @@ export function ChatPanel({ onActionResolved }: { onActionResolved?: () => void 
         {lastMeta && (
           <span className="rounded-lg border border-slate-700/60 px-3 py-1 text-xs text-slate-500">
             модель: {lastMeta.model}
+            {lastMeta.diagnostics ? (
+              <>
+                {" · маршрут: "}
+                {lastMeta.diagnostics.route === "direct" ? "прямой" : lastMeta.diagnostics.route}
+                {" · вызовов: "}
+                {lastMeta.diagnostics.modelCalls}
+                {lastMeta.diagnostics.queueWaitMs > 500 ? ` · ожидание ${(lastMeta.diagnostics.queueWaitMs / 1000).toFixed(1)} с` : ""}
+              </>
+            ) : null}
           </span>
         )}
       </div>

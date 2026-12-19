@@ -1,0 +1,18 @@
+{
+  "comment": "Fixed scenario set used by both the Day-33 baseline (task 3) and the task-4 after-optimization runs. Do not change prompts — comparability depends on them.",
+  "scenarios": [
+    { "id": "portfolio-overview", "prompt": "Покажи мой портфель" },
+    { "id": "portfolio-value", "prompt": "Какова текущая стоимость моего портфеля?" },
+    { "id": "forecast", "prompt": "Сделай краткий прогноз по портфелю на неделю" },
+    { "id": "diversification", "prompt": "Насколько диверсифицирован мой портфель?" },
+    { "id": "kb-dividend", "prompt": "Что такое дивидендная доходность и как её считать?" },
+    { "id": "kb-risk", "prompt": "Объясни, что такое риск-профиль инвестора" },
+    { "id": "tool-price-history", "prompt": "Покажи историю цен SBER за последние 30 дней" },
+    { "id": "portfolio-holdings", "prompt": "Какие инструменты входят в мой портфель и их доли?" },
+    { "id": "kb-rag", "prompt": "Как работает поиск по базе знаний в этой системе?" },
+    { "id": "advice-bonds", "prompt": "Стоит ли увеличить долю облигаций в портфеле?" }
+  ],
+  "runsPerScenario": 2,
+  "transport": "POST /api/v1/agent/chat with x-request-source: baseline",
+  "pacingMs": 7000
+}

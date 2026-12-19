@@ -4,6 +4,10 @@ import { StructuredLogger } from "../src/common/logger";
 import { AgentService } from "../src/agent/agent.service";
 import { ToolsRegistry } from "../src/agent/tools/tools.registry";
 import { TelemetryService } from "../src/telemetry/telemetry.service";
+import { UserLimitsService } from "../src/gateway/user-limits.service";
+import { DirectAnswersService } from "../src/gateway/direct-answers.service";
+import { BudgetService } from "../src/gateway/budget.service";
+import { caches } from "../src/gateway/gateway.module";
 import type { AgentCompletion } from "../src/agent/agent-llm.provider";
 import type { PortfolioService } from "../src/portfolio/portfolio.service";
 import type { PriceHistoryService } from "../src/portfolio/price-history.service";
@@ -22,6 +26,10 @@ function makeConfig(): ConfigService {
       EMBEDDING_DIMENSIONS: 1536,
       AI_AGENT_MODEL: "test-agent-model",
       AI_MAX_OUTPUT_TOKENS: 1200,
+      AI_MAX_MESSAGE_LENGTH: 3000,
+      AI_HISTORY_MESSAGE_LIMIT: 8,
+      AI_CACHE_AGENT_TTL_MS: 600_000,
+      AI_DIRECT_ENABLED: true,
     },
   });
   return service;
@@ -35,8 +43,29 @@ function makeTelemetryStub(): TelemetryService {
     recordRagSearch: vi.fn(async () => undefined),
     observeToolCall: vi.fn(),
     observeAgentRequest: vi.fn(),
+    observeCache: vi.fn(),
+    observeRoute: vi.fn(),
   };
   return stub as unknown as TelemetryService;
+}
+
+function makeLimitsStub(): UserLimitsService {
+  return {
+    admit: vi.fn(() => ({ allowed: true, remaining: 9 })),
+    complete: vi.fn(),
+  } as unknown as UserLimitsService;
+}
+
+function makeDirectAnswersStub(): DirectAnswersService {
+  return {
+    tryAnswer: vi.fn(async () => null),
+  } as unknown as DirectAnswersService;
+}
+
+function makeBudgetStub(): BudgetService {
+  return {
+    cachedMode: vi.fn(() => null),
+  } as unknown as BudgetService;
 }
 
 const DEMO_RESPONSE = {
@@ -220,6 +249,9 @@ function makeHarness() {
     registry,
     makeTelemetryStub(),
     new StructuredLogger(),
+    makeLimitsStub(),
+    makeDirectAnswersStub(),
+    makeBudgetStub(),
   );
 
   function completion(c: Partial<AgentCompletion>): void {
@@ -230,6 +262,9 @@ function makeHarness() {
       usage: null,
       latencyMs: 5,
       finishReason: "stop",
+      fallbackUsed: false,
+      attempts: 1,
+      queueWaitMs: 0,
     });
   }
 
@@ -238,6 +273,8 @@ function makeHarness() {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  // Task 4: keep the module-level agent cache isolated between tests.
+  caches.agent.clear();
 });
 
 describe("AgentService.chat", () => {

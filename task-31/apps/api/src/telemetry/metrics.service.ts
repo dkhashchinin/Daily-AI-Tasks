@@ -46,6 +46,22 @@ export class MetricsService {
   /** 1 when the last SELECT 1 probe succeeded (feeds the PostgresDown alert). */
   readonly dbUp: Gauge<"service">;
 
+  // --- Task 4: gateway metrics (cache, routes, reliability, budget) --------
+  readonly aiCacheHitsTotal: Counter<"kind">;
+  readonly aiCacheMissesTotal: Counter<"kind">;
+  readonly aiCoalescedRequestsTotal: Counter<"kind">;
+  readonly aiRouteRequestsTotal: Counter<"route">;
+  readonly aiRetriesTotal: Counter<"model" | "callType">;
+  readonly aiTimeoutsTotal: Counter<"model" | "callType">;
+  readonly aiFallbackTotal: Counter<"model" | "callType">;
+  readonly aiUserLimitRejectionsTotal: Counter<"scope">;
+  readonly aiBudgetRejectionsTotal: Counter<"reason">;
+  readonly aiQueueWaitSeconds: Histogram<"queue">;
+  readonly aiCircuitBreakerState: Gauge<"model">;
+  readonly aiQueueDepth: Gauge<"queue">;
+  readonly aiQueueRunning: Gauge<"queue">;
+  readonly aiBudgetRub: Gauge<"kind">;
+
   constructor() {
     collectDefaultMetrics({ register: this.registry, prefix: "investai_process_" });
 
@@ -141,6 +157,111 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.dbUp.labels("postgres").set(0);
+
+    this.aiCacheHitsTotal = new Counter({
+      name: "ai_cache_hits_total",
+      help: "Gateway cache hits by payload kind (analysis, agent, rag, embeddings, portfolio, quote).",
+      labelNames: ["kind"],
+      registers: [this.registry],
+    });
+    this.aiCacheMissesTotal = new Counter({
+      name: "ai_cache_misses_total",
+      help: "Gateway cache misses by payload kind.",
+      labelNames: ["kind"],
+      registers: [this.registry],
+    });
+    this.aiCoalescedRequestsTotal = new Counter({
+      name: "ai_coalesced_requests_total",
+      help: "Requests that joined an identical in-flight execution instead of starting their own.",
+      labelNames: ["kind"],
+      registers: [this.registry],
+    });
+    this.aiRouteRequestsTotal = new Counter({
+      name: "ai_route_requests_total",
+      help: "AI chat requests by resolved route (direct, cache, economy, standard, fallback).",
+      labelNames: ["route"],
+      registers: [this.registry],
+    });
+    this.aiRetriesTotal = new Counter({
+      name: "ai_retries_total",
+      help: "Model call retry attempts after a retryable failure.",
+      labelNames: ["model", "callType"],
+      registers: [this.registry],
+    });
+    this.aiTimeoutsTotal = new Counter({
+      name: "ai_timeouts_total",
+      help: "Model calls aborted by the gateway timeout.",
+      labelNames: ["model", "callType"],
+      registers: [this.registry],
+    });
+    this.aiFallbackTotal = new Counter({
+      name: "ai_fallback_total",
+      help: "Calls completed on a fallback model after the primary failed.",
+      labelNames: ["model", "callType"],
+      registers: [this.registry],
+    });
+    this.aiUserLimitRejectionsTotal = new Counter({
+      name: "ai_user_limit_rejections_total",
+      help: "Requests rejected by per-user limits, by scope (minute, hour, day, concurrent).",
+      labelNames: ["scope"],
+      registers: [this.registry],
+    });
+    this.aiBudgetRejectionsTotal = new Counter({
+      name: "ai_budget_rejections_total",
+      help: "Paid calls rejected by the daily budget guard, by reason.",
+      labelNames: ["reason"],
+      registers: [this.registry],
+    });
+    this.aiQueueWaitSeconds = new Histogram({
+      name: "ai_queue_wait_seconds",
+      help: "Time a call spent waiting for a gateway queue slot.",
+      labelNames: ["queue"],
+      buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20],
+      registers: [this.registry],
+    });
+    this.aiCircuitBreakerState = new Gauge({
+      name: "ai_circuit_breaker_state",
+      help: "Circuit breaker state per model: 0 closed, 1 half_open, 2 open.",
+      labelNames: ["model"],
+      registers: [this.registry],
+    });
+    this.aiQueueDepth = new Gauge({
+      name: "ai_queue_depth",
+      help: "Current gateway queue depth.",
+      labelNames: ["queue"],
+      registers: [this.registry],
+    });
+    this.aiQueueRunning = new Gauge({
+      name: "ai_queue_running",
+      help: "Currently executing gateway calls.",
+      labelNames: ["queue"],
+      registers: [this.registry],
+    });
+    this.aiBudgetRub = new Gauge({
+      name: "ai_budget_rub",
+      help: "Daily budget ledger in RUB by kind (spent, reserved, remaining).",
+      labelNames: ["kind"],
+      registers: [this.registry],
+    });
+  }
+
+  /**
+   * Task 4: reads a counter/gauge from this instance's registry for the
+   * internal monitoring endpoints. Returns metric rows (label pairs + value),
+   * or an empty array when the metric does not exist yet.
+   */
+  async readMetric(name: string): Promise<Array<{ labels: Record<string, string>; value: number }>> {
+    try {
+      const metric = this.registry.getSingleMetric(name);
+      if (!metric) return [];
+      const values = await metric.get();
+      return (values.values ?? []).map((v) => ({
+        labels: Object.fromEntries(Object.entries(v.labels ?? {}).map(([k, val]) => [k, String(val)])),
+        value: v.value,
+      }));
+    } catch {
+      return [];
+    }
   }
 
   /** Best-effort DB probe result setter. */
@@ -220,6 +341,72 @@ export class MetricsService {
     this.safe(() => {
       this.ragSearchesTotal.labels(status).inc();
       this.ragSearchDurationSeconds.observe(durationMs / 1000);
+    });
+  }
+
+  // --- Task 4 helpers ------------------------------------------------------
+
+  observeCache(kind: string, hit: boolean): void {
+    this.safe(() => {
+      if (hit) this.aiCacheHitsTotal.labels(kind).inc();
+      else this.aiCacheMissesTotal.labels(kind).inc();
+    });
+  }
+
+  observeCoalesced(kind: string): void {
+    this.safe(() => this.aiCoalescedRequestsTotal.labels(kind).inc());
+  }
+
+  observeRoute(route: string): void {
+    this.safe(() => this.aiRouteRequestsTotal.labels(route).inc());
+  }
+
+  observeRetry(model: string, callType: string): void {
+    this.safe(() => this.aiRetriesTotal.labels(model, callType).inc());
+  }
+
+  observeTimeout(model: string, callType: string): void {
+    this.safe(() => this.aiTimeoutsTotal.labels(model, callType).inc());
+  }
+
+  observeFallback(primaryModel: string, callType: string): void {
+    this.safe(() => this.aiFallbackTotal.labels(primaryModel, callType).inc());
+  }
+
+  observeUserLimitRejection(scope: string): void {
+    this.safe(() => this.aiUserLimitRejectionsTotal.labels(scope).inc());
+  }
+
+  observeBudgetRejection(reason: string): void {
+    this.safe(() => this.aiBudgetRejectionsTotal.labels(reason).inc());
+  }
+
+  observeQueueWait(queue: string, waitMs: number): void {
+    this.safe(() => this.aiQueueWaitSeconds.labels(queue).observe(waitMs / 1000));
+  }
+
+  setBreakerState(model: string, state: "closed" | "open" | "half_open"): void {
+    this.safe(() => {
+      const value = state === "closed" ? 0 : state === "half_open" ? 1 : 2;
+      this.aiCircuitBreakerState.labels(model).set(value);
+    });
+  }
+
+  setQueueGauges(queue: string, running: number, depth: number): void {
+    this.safe(() => {
+      this.aiQueueRunning.labels(queue).set(running);
+      this.aiQueueDepth.labels(queue).set(depth);
+    });
+  }
+
+  setBudgetGauges(spentRub: number, reservedRub: number, remainingRub: number, mode: string): void {
+    this.safe(() => {
+      this.aiBudgetRub.labels("spent").set(spentRub);
+      this.aiBudgetRub.labels("reserved").set(reservedRub);
+      this.aiBudgetRub.labels("remaining").set(remainingRub);
+      this.aiBudgetRub.labels("mode_points").set(
+        mode === "RESTRICTED" ? 3 : mode === "ECONOMY" ? 2 : mode === "WARNING" ? 1 : 0,
+      );
     });
   }
 }

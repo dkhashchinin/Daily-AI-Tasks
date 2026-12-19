@@ -27,9 +27,15 @@ const SYSTEM_PROMPT = [
  * Agent loop (task 3, section 5): model call with tool access, up to
  * maxIterations rounds, then a final answer. Uses the same OpenAI-compatible
  * chat-completions protocol as the API providers.
+ *
+ * Task 4: a semaphore caps concurrent observer AI requests
+ * (AI_OBSERVER_MAX_CONCURRENT, default 1) so Telegram users cannot flood the
+ * shared AI gateway.
  */
 export class ObserverAgent {
   private readonly baseUrl: string;
+  private inFlight = 0;
+  private readonly waiters: Array<() => void> = [];
 
   constructor(
     baseUrl: string,
@@ -39,6 +45,7 @@ export class ObserverAgent {
     private readonly maxIterations: number,
     private readonly logger: Logger,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly maxConcurrent = 1,
   ) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
@@ -53,6 +60,32 @@ export class ObserverAgent {
     if (!this.enabled) {
       return { ok: false, error: "AI-модель для Observer не настроена (AI_OBSERVER_MODEL)" };
     }
+    const release = await this.acquire();
+    try {
+      return await this.answerInner(question);
+    } finally {
+      release();
+    }
+  }
+
+  /** Simple FIFO semaphore (no timeouts — Telegram waits anyway). */
+  private async acquire(): Promise<() => void> {
+    while (this.inFlight >= this.maxConcurrent) {
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    }
+    this.inFlight++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.inFlight--;
+      this.waiters.shift()?.();
+    };
+  }
+
+  private async answerInner(
+    question: string,
+  ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
     const messages: ChatMessage[] = [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: question },

@@ -17,6 +17,16 @@ interface CostsResponse {
   byDay?: Array<{ day: string; costRub: number; calls?: number }>;
   error?: string;
 }
+interface BudgetStatusResponse {
+  enabled?: boolean;
+  day?: string;
+  budgetRub?: number;
+  spentRub?: number;
+  reservedRub?: number;
+  usedPercent?: number;
+  mode?: string;
+  error?: string;
+}
 interface LatencyResponse {
   modelCalls?: Array<{ callType: string; avgMs?: number | null; p50Ms?: number | null; p95Ms?: number | null }>;
   aiRequests?: Array<{ requests: number; avgMs?: number | null; p50Ms?: number | null; p95Ms?: number | null }>;
@@ -119,11 +129,12 @@ export class ReportService {
   }
 
   async today(): Promise<Outcome> {
-    const [usage, costs, latency] = (await Promise.all([
+    const [usage, costs, latency, budget] = (await Promise.all([
       this.api.get("ai-usage", { hours: "24" }),
       this.api.get("ai-costs", { hours: "24" }),
       this.api.get("latency", { hours: "24" }),
-    ])) as [UsageResponse, CostsResponse, LatencyResponse];
+      this.api.get("budget-status"),
+    ])) as [UsageResponse, CostsResponse, LatencyResponse, BudgetStatusResponse];
 
     const lines: string[] = ["📅 Сводка за 24 часа"];
     if (hasError(usage)) lines.push(`Использование: недоступно (${usage.error})`);
@@ -144,6 +155,16 @@ export class ReportService {
     if (!hasError(latency)) {
       const req = latency.aiRequests?.[0];
       if (req) lines.push(`Латентность запросов: p50 ${fmtMs(req.p50Ms)}, p95 ${fmtMs(req.p95Ms)}`);
+    }
+    // Task 4: budget spend report straight from the gateway ledger.
+    if (!hasError(budget) && budget.enabled !== false && typeof budget.budgetRub === "number") {
+      const spent = Number(budget.spentRub ?? 0);
+      const reserved = Number(budget.reservedRub ?? 0);
+      const percent = budget.usedPercent ?? (budget.budgetRub > 0 ? (spent / budget.budgetRub) * 100 : 0);
+      const mode = budget.mode ?? "unknown";
+      lines.push(
+        `Бюджет сегодня: ${spent.toFixed(2)} / ${budget.budgetRub.toFixed(2)} ₽ (${percent.toFixed(0)}%), резерв ${reserved.toFixed(2)} ₽, режим ${mode}`,
+      );
     }
     return { ok: true, text: lines.join("\n") };
   }
@@ -193,6 +214,19 @@ export class ReportService {
 
   async budgetStatus(): Promise<Outcome> {
     if (this.config.dailyBudgetRub <= 0) return { ok: true, text: "Бюджет не настроен (AI_DAILY_BUDGET_RUB=0)." };
+    // Task 4: prefer the precise gateway budget ledger over the cost-window approximation.
+    const budget = (await this.api.get("budget-status")) as BudgetStatusResponse;
+    if (!hasError(budget) && typeof budget.budgetRub === "number") {
+      const spent = Number(budget.spentRub ?? 0);
+      const percent = budget.usedPercent ?? (budget.budgetRub > 0 ? (spent / budget.budgetRub) * 100 : 0);
+      const bar = percent >= 100 ? "🔴 исчерпан" : percent >= this.config.budgetWarningPercent ? "🟠 близко к лимиту" : "🟢 в норме";
+      return {
+        ok: true,
+        text:
+          `Бюджет AI (${budget.day ?? "сегодня"}): ${spent.toFixed(2)} / ${budget.budgetRub.toFixed(2)} ₽ (${percent.toFixed(0)}%) — ${bar}` +
+          `\nЗарезервировано: ${Number(budget.reservedRub ?? 0).toFixed(2)} ₽; режим: ${budget.mode ?? "unknown"}`,
+      };
+    }
     const costs = (await this.api.get("ai-costs", { hours: "24" })) as CostsResponse;
     if (hasError(costs)) return { ok: false, error: costs.error };
     const spent = Number(costs.totalCostRub ?? 0);

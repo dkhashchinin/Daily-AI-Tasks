@@ -1,9 +1,10 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Query, UseGuards } from "@nestjs/common";
 import { MonitoringGuard } from "./monitoring.guard";
 import {
   MonitoringService,
   parseWindow,
 } from "./monitoring.service";
+import { MonitoringOptimizationService } from "./monitoring-optimization.service";
 
 function safeNumber(value: unknown, fallback: number): number {
   const n = Number(value);
@@ -23,7 +24,10 @@ function safeSort(value: unknown): "cost" | "duration" {
 @Controller("internal/monitoring")
 @UseGuards(MonitoringGuard)
 export class MonitoringController {
-  constructor(private readonly monitoring: MonitoringService) {}
+  constructor(
+    private readonly monitoring: MonitoringService,
+    private readonly optimization: MonitoringOptimizationService,
+  ) {}
 
   @Get("health")
   health(): Promise<Record<string, unknown>> {
@@ -96,5 +100,41 @@ export class MonitoringController {
       previousFrom: previousFrom ?? "",
       previousTo: previousTo ?? "",
     });
+  }
+
+  // --- Task 4: optimization & reliability endpoints ---------------------------
+
+  @Get("cache-stats")
+  cacheStats() {
+    return this.optimization.cacheStats();
+  }
+
+  @Get("routing-stats")
+  routingStats() {
+    return this.optimization.routingStats();
+  }
+
+  @Get("budget-status")
+  budgetStatus() {
+    return this.optimization.budgetStatus();
+  }
+
+  @Get("reliability-stats")
+  reliabilityStats() {
+    return this.optimization.reliabilityStats();
+  }
+
+  @Get("compare-baseline")
+  compareBaseline(
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+    @Query("hours") hours?: string,
+  ) {
+    return this.optimization.compareBaseline(from, to, hours);
+  }
+
+  @Post("cache-clear")
+  cacheClear(@Body() body?: { cache?: string }) {
+    return this.optimization.cacheClear(body?.cache);
   }
 }

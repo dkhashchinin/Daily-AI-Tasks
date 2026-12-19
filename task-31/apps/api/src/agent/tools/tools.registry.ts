@@ -409,7 +409,9 @@ export class ToolsRegistry {
     if (this.config.env.AI_TEST_FAILURE_MODE === "slow_tool") {
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
-    const hits = await this.rag.search(args.query, args.topK ?? this.config.env.KNOWLEDGE_TOP_K, {
+    // Task 4 §6: the model may pass topK; otherwise the RAG service derives a
+    // dynamic top-K (1-5) from the query length.
+    const hits = await this.rag.search(args.query, args.topK ?? undefined, {
       aiRequestId: ctx?.aiRequestId ?? null,
     });
     return {

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "../config/config.service";
+import { GatewayChatClient, GatewayError, type GatewayChatMessage, type GatewayToolSpec } from "../gateway/gateway-chat.client";
 import type { AiUsage } from "@investai/contracts";
 
 export type AgentChatRole = "system" | "user" | "assistant" | "tool";
@@ -30,6 +31,12 @@ export interface AgentCompletion {
   usage: AiUsage;
   latencyMs: number;
   finishReason: string | null;
+  /** Task 4: true when the answer came from the configured fallback model. */
+  fallbackUsed: boolean;
+  /** Task 4: HTTP attempts of this call (1 + retries). */
+  attempts: number;
+  /** Task 4: queue wait in ms. */
+  queueWaitMs: number;
 }
 
 export class AgentLlmError extends Error {
@@ -42,39 +49,24 @@ export class AgentLlmError extends Error {
       | "AGENT_LLM_INVALID_RESPONSE",
     message: string,
     override readonly cause?: unknown,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "AgentLlmError";
   }
 }
 
-interface WireToolCall {
-  id?: string;
-  type?: string;
-  function?: { name?: string; arguments?: string };
-}
-
-interface WireResponse {
-  model?: string;
-  choices?: Array<{
-    message?: { content?: string | null; tool_calls?: WireToolCall[] };
-    finish_reason?: string | null;
-  }>;
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    total_tokens?: number;
-  };
-}
-
 /**
- * Chat-completions provider for the agent loop (model from AI_AGENT_MODEL).
- * Supports OpenAI-style function tool calls. Separate from the task-1
- * OpenAiCompatibleProvider to leave the working analysis endpoint untouched.
+ * Chat-completions provider for the agent loop. Task 4: the raw HTTP call is
+ * delegated to the AI Gateway (queue, circuit breaker, budget reserve, retry,
+ * fallback); this class keeps the agent-facing interface and error codes.
  */
 @Injectable()
 export class AgentLlmProvider {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly gateway: GatewayChatClient,
+  ) {}
 
   get model(): string {
     return this.config.env.AI_AGENT_MODEL;
@@ -85,11 +77,20 @@ export class AgentLlmProvider {
     return Boolean(AI_BASE_URL && AI_API_KEY && AI_AGENT_MODEL);
   }
 
+  /**
+   * @param modelOverride task 4: caller-supplied model (fallback route)
+   * @param maxTokensOverride task 4: caller-supplied max output tokens
+   */
   async chat(
     messages: AgentChatMessage[],
     tools?: AgentToolSpec[],
+    options?: {
+      modelOverride?: string;
+      maxTokensOverride?: number;
+      timeoutMsOverride?: number;
+      aiRequestId?: string | null;
+    },
   ): Promise<AgentCompletion> {
-    const { AI_BASE_URL, AI_API_KEY, AI_AGENT_MODEL, AI_TIMEOUT_MS } = this.config.env;
     if (!this.configured) {
       throw new AgentLlmError("AGENT_LLM_NOT_CONFIGURED", "AI-провайдер не настроен для агента");
     }
@@ -101,102 +102,54 @@ export class AgentLlmProvider {
         "AI_PROVIDER_UNAVAILABLE: тестовый режим AI_TEST_FAILURE_MODE=provider_unavailable",
       );
     }
-    const base = AI_BASE_URL.replace(/\/+$/, "");
 
-    const body: Record<string, unknown> = {
-      model: AI_AGENT_MODEL,
-      messages: messages.map((m) => {
-        if (m.role === "assistant" && m.toolCalls) {
-          return {
-            role: m.role,
-            content: m.content ?? null,
-            tool_calls: m.toolCalls.map((tc) => ({
-              id: tc.id,
-              type: "function",
-              function: { name: tc.function.name, arguments: tc.function.arguments },
-            })),
-          };
-        }
-        if (m.role === "tool") {
-          return { role: m.role, content: m.content ?? "", tool_call_id: m.toolCallId };
-        }
-        return { role: m.role, content: m.content };
-      }),
-      temperature: 0.2,
-      max_tokens: this.config.env.AI_MAX_OUTPUT_TOKENS,
-    };
-    if (tools && tools.length > 0) {
-      body.tools = tools;
-      body.tool_choice = "auto";
-    }
+    const gatewayMessages: GatewayChatMessage[] = messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+      ...(m.toolCalls ? { toolCalls: m.toolCalls } : {}),
+      ...(m.toolCallId ? { toolCallId: m.toolCallId } : {}),
+    }));
 
-    const startedAt = Date.now();
-    let res: Response;
     try {
-      res = await fetch(`${base}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${AI_API_KEY}` },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      const result = await this.gateway.chat({
+        model: options?.modelOverride ?? this.config.env.AI_AGENT_MODEL,
+        messages: gatewayMessages,
+        tools,
+        callType: "agent",
+        maxTokens: options?.maxTokensOverride ?? this.config.env.AI_MAX_OUTPUT_TOKENS,
+        timeoutMs: options?.timeoutMsOverride ?? this.config.env.AI_COMPLEX_TIMEOUT_MS,
+        aiRequestId: options?.aiRequestId ?? null,
       });
+      return {
+        content: result.content,
+        toolCalls: result.toolCalls,
+        model: result.model,
+        usage: result.usage,
+        latencyMs: result.latencyMs,
+        finishReason: result.finishReason,
+        fallbackUsed: result.fallbackUsed,
+        attempts: result.attempts,
+        queueWaitMs: result.queueWaitMs,
+      };
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        throw new AgentLlmError("AGENT_LLM_TIMEOUT", "AI-модель не ответила за отведённое время");
-      }
-      throw new AgentLlmError("AGENT_LLM_UNAVAILABLE", "AI-провайдер недоступен", err);
-    }
-
-    const text = await res.text().catch(() => "");
-    if (!res.ok) {
-      throw new AgentLlmError(
-        "AGENT_LLM_UNAVAILABLE",
-        `AI-провайдер вернул HTTP ${res.status}: ${text.slice(0, 200)}`,
-      );
-    }
-
-    let parsed: WireResponse;
-    try {
-      parsed = JSON.parse(text) as WireResponse;
-    } catch {
-      throw new AgentLlmError("AGENT_LLM_INVALID_RESPONSE", "AI-провайдер вернул не-JSON ответ");
-    }
-
-    const message = parsed.choices?.[0]?.message;
-    const toolCalls = (message?.tool_calls ?? [])
-      .filter((tc) => tc.function?.name)
-      .map((tc, i) => ({
-        id: tc.id ?? `call_${i}`,
-        name: tc.function?.name ?? "",
-        argumentsJson: tc.function?.arguments ?? "{}",
-      }));
-    for (const tc of toolCalls) {
-      try {
-        JSON.parse(tc.argumentsJson);
-      } catch {
-        throw new AgentLlmError(
-          "AGENT_LLM_INVALID_RESPONSE",
-          `Модель вернула аргументы инструмента ${tc.name} в некорректном JSON`,
-        );
-      }
-    }
-
-    const usage: AiUsage = parsed.usage
-      ? {
-          ...(typeof parsed.usage.prompt_tokens === "number" ? { promptTokens: parsed.usage.prompt_tokens } : {}),
-          ...(typeof parsed.usage.completion_tokens === "number"
-            ? { completionTokens: parsed.usage.completion_tokens }
-            : {}),
-          ...(typeof parsed.usage.total_tokens === "number" ? { totalTokens: parsed.usage.total_tokens } : {}),
+      if (err instanceof GatewayError) {
+        switch (err.code) {
+          case "AI_TIMEOUT":
+            throw new AgentLlmError("AGENT_LLM_TIMEOUT", err.message, err, err.details);
+          case "AI_NOT_CONFIGURED":
+            throw new AgentLlmError("AGENT_LLM_NOT_CONFIGURED", err.message, err, err.details);
+          case "AI_INVALID_RESPONSE":
+            throw new AgentLlmError("AGENT_LLM_INVALID_RESPONSE", err.message, err, err.details);
+          case "AI_BUDGET_RESTRICTED":
+          case "AI_QUEUE_OVERFLOW":
+          case "AI_QUEUE_TIMEOUT":
+          case "AI_BREAKER_OPEN":
+          case "AI_UNAVAILABLE":
+          default:
+            throw new AgentLlmError("AGENT_LLM_UNAVAILABLE", err.message, err, err.details);
         }
-      : null;
-
-    return {
-      content: message?.content ?? null,
-      toolCalls,
-      model: typeof parsed.model === "string" && parsed.model ? parsed.model : AI_AGENT_MODEL,
-      usage,
-      latencyMs: Date.now() - startedAt,
-      finishReason: parsed.choices?.[0]?.finish_reason ?? null,
-    };
+      }
+      throw err;
+    }
   }
 }

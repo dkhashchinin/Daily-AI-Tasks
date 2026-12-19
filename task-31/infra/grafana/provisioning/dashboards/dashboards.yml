@@ -1,5 +1,5 @@
-# Grafana dashboard provisioning (task 3): exactly the three dashboards
-# required by the task, loaded from infra/grafana/dashboards.
+# Grafana dashboard provisioning (tasks 3-4): overview, ai-economics,
+# agent-tools and ai-optimization dashboards, loaded from infra/grafana/dashboards.
 apiVersion: 1
 
 providers:

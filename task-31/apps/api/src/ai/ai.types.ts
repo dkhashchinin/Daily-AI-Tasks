@@ -6,6 +6,10 @@ export interface AiAnalysisInput {
   question: string;
   /** Precomputed, server-side metrics sent to the model as JSON. */
   payload: Record<string, unknown>;
+  /** Task 4: route chosen by the gateway model router (standard|economy). */
+  route?: "standard" | "economy";
+  /** Task 4: model override from the router (empty = AI_MODEL default). */
+  modelOverride?: string;
 }
 
 export interface AiCompletion {

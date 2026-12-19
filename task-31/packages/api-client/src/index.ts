@@ -8,6 +8,7 @@ import {
   NotesResponseSchema,
   PortfolioAnalysisRequestSchema,
   PortfolioAnalysisResponseSchema,
+  PortfolioAutoReportSchema,
   PortfolioResponseSchema,
   PriceAlertsResponseSchema,
   WatchlistResponseSchema,
@@ -21,6 +22,7 @@ import {
   type NotesResponse,
   type PortfolioAnalysisRequest,
   type PortfolioAnalysisResponse,
+  type PortfolioAutoReport,
   type PortfolioResponse,
   type PriceAlertsResponse,
   type WatchlistResponse,
@@ -112,14 +114,52 @@ export class ApiClient {
   /** POST /api/v1/ai/portfolio-analysis */
   async analyzePortfolio(
     request: PortfolioAnalysisRequest = {},
+    options?: { refresh?: boolean },
   ): Promise<PortfolioAnalysisResponse> {
     const parsedBody = PortfolioAnalysisRequestSchema.parse(request);
+    // Task 4: refresh=true asks the backend to bypass the response cache.
+    const path = options?.refresh
+      ? `${API_ROUTES.aiPortfolioAnalysis}?refresh=true`
+      : API_ROUTES.aiPortfolioAnalysis;
     return this.request({
       method: "POST",
-      path: API_ROUTES.aiPortfolioAnalysis,
+      path,
       body: parsedBody,
       responseSchema: PortfolioAnalysisResponseSchema,
     }) as Promise<PortfolioAnalysisResponse>;
+  }
+
+  /** GET /api/v1/portfolio/auto-report — deterministic fallback without AI (task 4). */
+  async getAutoReport(): Promise<PortfolioAutoReport> {
+    return this.request({
+      method: "GET",
+      path: API_ROUTES.portfolioAutoReport,
+      responseSchema: PortfolioAutoReportSchema,
+    }) as Promise<PortfolioAutoReport>;
+  }
+
+  /**
+   * Task 4 §11: analysis with graceful degradation — on 429 (rate limit) or
+   * any AI-unavailable error the client falls back to the deterministic
+   * auto-report so the user always gets a useful answer. The thrown error is
+   * attached as `cause` for UI hints (retryAfterSeconds etc.).
+   */
+  async analyzePortfolioWithFallback(
+    request: PortfolioAnalysisRequest = {},
+  ): Promise<{ kind: "analysis"; data: PortfolioAnalysisResponse } | { kind: "auto-report"; data: PortfolioAutoReport; cause: ApiError }> {
+    try {
+      return { kind: "analysis", data: await this.analyzePortfolio(request) };
+    } catch (err) {
+      const apiError =
+        err instanceof ApiError
+          ? err
+          : new ApiError("network", err instanceof Error ? err.message : String(err));
+      const rateLimited = apiError.status === 429;
+      const aiUnavailable = [502, 503, 504].includes(apiError.status ?? 0);
+      if (!rateLimited && !aiUnavailable) throw apiError;
+      const report = await this.getAutoReport();
+      return { kind: "auto-report", data: report, cause: apiError };
+    }
   }
 
   /** POST /api/v1/agent/chat */

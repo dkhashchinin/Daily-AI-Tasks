@@ -310,3 +310,24 @@ model MonitoringIncident {
   @@index([status])
   @@index([type])
 }
+
+/// Daily AI budget ledger (task 4, section 8). One row per budget day
+/// (YYYY-MM-DD in AI_BUDGET_TIMEZONE). Reserve/spend accounting happens
+/// through atomic conditional UPDATEs against this row so concurrent API
+/// requests can never overspend the configured daily limit.
+model AiBudgetDay {
+  id          String   @id @default(uuid())
+  /// Budget day in AI_BUDGET_TIMEZONE, e.g. "2026-12-20".
+  day         String   @unique
+  budgetRub   Float
+  /// Cost reserved by in-flight paid calls but not settled yet.
+  reservedRub Float    @default(0)
+  /// Actually consumed cost (settled reservations).
+  spentRub    Float    @default(0)
+  /// Rows written for paid calls whose tariff was unknown (costStatus).
+  unknownCostCalls Int  @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([day])
+}

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PortfolioController } from "./portfolio.controller";
 import { PortfolioService } from "./portfolio.service";
+import { PortfolioAutoReportService } from "./auto-report.service";
 import { MockPortfolioProvider } from "./mock-portfolio.provider";
 import { TInvestPortfolioProvider } from "./tinvest/tinvest-portfolio.provider";
 import { PriceHistoryService } from "./price-history.service";
@@ -13,6 +14,7 @@ import { CoreModule } from "../config/core.module";
   controllers: [PortfolioController],
   providers: [
     PortfolioService,
+    PortfolioAutoReportService,
     MockPortfolioProvider,
     TInvestPortfolioProvider,
     PriceHistoryService,
@@ -31,6 +33,6 @@ import { CoreModule } from "../config/core.module";
       inject: [ConfigService],
     },
   ],
-  exports: [PortfolioService, PriceHistoryService, PORTFOLIO_PROVIDER],
+  exports: [PortfolioService, PortfolioAutoReportService, PriceHistoryService, PORTFOLIO_PROVIDER],
 })
 export class PortfolioModule {}

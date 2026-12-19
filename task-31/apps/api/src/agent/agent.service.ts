@@ -3,7 +3,9 @@ import { z } from "zod";
 import type {
   AgentActionResponse,
   AgentChatResponse,
+  AgentDiagnostics,
   AgentToolCallSummary,
+  DataMode,
   PendingAction,
 } from "@investai/contracts";
 import { PrismaService } from "../prisma/prisma.service";
@@ -17,11 +19,14 @@ import { AgentLlmProvider, AgentLlmError, type AgentChatMessage, type AgentCompl
 import { ToolsRegistry, ToolError, type AgentTool, type ToolExecutionContext } from "./tools/tools.registry";
 import { TelemetryService } from "../telemetry/telemetry.service";
 import { DEMO_USER_ID } from "../demo-user";
+import { UserLimitsService } from "../gateway/user-limits.service";
+import { DirectAnswersService } from "../gateway/direct-answers.service";
+import { BudgetService } from "../gateway/budget.service";
+import { caches } from "../gateway/caches";
+import { hashKey } from "../gateway/llm-cache";
 
-const HISTORY_MESSAGE_LIMIT = 12;
-/** One silent retry for transient provider failures (network/5xx). */
-const LLM_TRANSIENT_RETRIES = 1;
-const LLM_RETRY_DELAY_MS = 1_000;
+/** Bumped whenever the agent prompt/behavior changes → invalidates cache keys. */
+const AGENT_PROMPT_VERSION = "v2-task4";
 
 /**
  * Short, secret-free error text for telemetry. Truncates and strips the
@@ -55,6 +60,9 @@ export class AgentService {
     private readonly tools: ToolsRegistry,
     private readonly telemetry: TelemetryService,
     private readonly logger: StructuredLogger,
+    private readonly limits: UserLimitsService,
+    private readonly directAnswers: DirectAnswersService,
+    private readonly budget: BudgetService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -62,6 +70,48 @@ export class AgentService {
   // ---------------------------------------------------------------------------
 
   async chat(message: string, sessionId: string | undefined): Promise<AgentChatResponse> {
+    // Task 4 §7: server-side message length cap (contract allows 4000, the
+    // gateway enforces the configurable AI_MAX_MESSAGE_LENGTH).
+    const maxLength = this.config.env.AI_MAX_MESSAGE_LENGTH;
+    if (message.length > maxLength) {
+      throw new ApiException(
+        "MESSAGE_TOO_LONG",
+        `Сообщение слишком длинное: ${message.length} символов (максимум ${maxLength}).`,
+        HttpStatus.BAD_REQUEST,
+        { maxLength, actualLength: message.length },
+      );
+    }
+    // Task 4 §7: per-user sliding-window limits + concurrency cap.
+    const userKey = `user:${DEMO_USER_ID}`;
+    const admission = this.limits.admit(userKey);
+    if (!admission.allowed) {
+      const retryAfterS = Math.max(Math.ceil((admission.retryAfterMs ?? 1_000) / 1_000), 1);
+      throw new ApiException(
+        "RATE_LIMITED",
+        `Достигнут лимит AI-запросов. Повторите через ${retryAfterS} сек. ` +
+          "Просмотр портфеля и сохранённых результатов остаётся доступным.",
+        HttpStatus.TOO_MANY_REQUESTS,
+        {
+          retryAfterMs: admission.retryAfterMs ?? 1_000,
+          limit: admission.limit,
+          remaining: admission.remaining ?? 0,
+          scope: admission.scope,
+        },
+      );
+    }
+
+    try {
+      return await this.chatInner(message, sessionId, userKey);
+    } finally {
+      this.limits.complete(userKey);
+    }
+  }
+
+  private async chatInner(
+    message: string,
+    sessionId: string | undefined,
+    userKey: string,
+  ): Promise<AgentChatResponse> {
     if (!this.llm.configured) {
       throw new ApiException(
         "AGENT_NOT_CONFIGURED",
@@ -86,10 +136,11 @@ export class AgentService {
     const activeSession =
       session ?? (await this.prisma.chatSession.create({ data: { userId: DEMO_USER_ID } }));
 
+    const historyLimit = this.config.env.AI_HISTORY_MESSAGE_LIMIT;
     const history = await this.prisma.chatMessage.findMany({
       where: { sessionId: activeSession.id },
       orderBy: { createdAt: "asc" },
-      take: HISTORY_MESSAGE_LIMIT,
+      take: historyLimit,
     });
 
     await this.prisma.chatMessage.create({
@@ -104,6 +155,97 @@ export class AgentService {
     };
     const aiRequestId = await this.telemetry.startAiRequest("agent");
     ctx.aiRequestId = aiRequestId;
+    const startedAt = Date.now();
+
+    // Task 4 §5: DIRECT route — deterministic backend answer, zero model cost.
+    const direct = await this.directAnswers.tryAnswer(message, DEMO_USER_ID);
+    if (direct) {
+      await this.prisma.chatMessage.create({
+        data: {
+          sessionId: activeSession.id,
+          role: "assistant",
+          content: direct.answer,
+          toolCallsJson: JSON.stringify([]),
+        },
+      });
+      await this.telemetry.finishAiRequest({
+        aiRequestId,
+        status: "success",
+        totalLatencyMs: Date.now() - startedAt,
+        modelCallCount: 0,
+        toolCallCount: 0,
+      });
+      this.telemetry.observeAgentRequest("success", 0);
+      const diagnostics: AgentDiagnostics = {
+        route: "direct",
+        cached: false,
+        modelCalls: 0,
+        retries: 0,
+        fallbackUsed: false,
+        totalMs: Date.now() - startedAt,
+        queueWaitMs: 0,
+      };
+      return this.buildChatResponse({
+        requestId: ctx.requestId,
+        sessionId: activeSession.id,
+        message: direct.answer,
+        dataMode: ctx.dataMode,
+        diagnostics,
+      });
+    }
+
+    // Task 4 §4: agent cache — only for a fresh session turn without any
+    // prior history (pure question → pure answer), keyed by normalized
+    // message + data mode + prompt version. Cached answers are informational
+    // by construction (they contained no tools and no pending actions).
+    const isFreshTurn = history.length === 0;
+    let agentCacheKey: string | null = null;
+    if (isFreshTurn) {
+      agentCacheKey = hashKey(
+        "agent-chat",
+        message.trim().toLowerCase(),
+        ctx.dataMode,
+        AGENT_PROMPT_VERSION,
+      );
+      const hit = caches.agent.get<{ message: string; cachedAt: string }>(agentCacheKey);
+      if (hit) {
+        this.telemetry.observeCache("agent", true);
+        await this.telemetry.finishAiRequest({
+          aiRequestId,
+          status: "success",
+          totalLatencyMs: Date.now() - startedAt,
+          modelCallCount: 0,
+          toolCallCount: 0,
+        });
+        this.telemetry.observeAgentRequest("success", 0);
+        await this.prisma.chatMessage.create({
+          data: {
+            sessionId: activeSession.id,
+            role: "assistant",
+            content: hit.value.message,
+            toolCallsJson: JSON.stringify([]),
+          },
+        });
+        const diagnostics: AgentDiagnostics = {
+          route: "cache",
+          cached: true,
+          cachedAt: hit.meta.createdAt,
+          modelCalls: 0,
+          retries: 0,
+          fallbackUsed: false,
+          totalMs: Date.now() - startedAt,
+          queueWaitMs: 0,
+        };
+        return this.buildChatResponse({
+          requestId: ctx.requestId,
+          sessionId: activeSession.id,
+          message: hit.value.message,
+          dataMode: ctx.dataMode,
+          diagnostics,
+        });
+      }
+      this.telemetry.observeCache("agent", false);
+    }
 
     const conversation: AgentChatMessage[] = [
       {
@@ -122,9 +264,8 @@ export class AgentService {
     let pendingAction: PendingAction | null = null;
     let finalText: string | null = null;
     let iterations = 0;
-    const counters = { llmCalls: 0 };
+    const counters = { llmCalls: 0, retries: 0, fallbackUsed: false, queueWaitMs: 0 };
     const loopResults = new Map<string, unknown>();
-    const startedAt = Date.now();
 
     for (let i = 0; i < this.config.env.AGENT_MAX_ITERATIONS; i++) {
       if (Date.now() - startedAt > this.config.env.AGENT_TIMEOUT_MS) {
@@ -223,7 +364,30 @@ export class AgentService {
     });
     this.telemetry.observeAgentRequest("success", iterations);
 
-    return {
+    // Cache only SAFE answers: fresh session, no tools ran, nothing pending.
+    if (
+      agentCacheKey !== null &&
+      pendingAction === null &&
+      summaries.length === 0 &&
+      iterations > 0
+    ) {
+      caches.agent.set(agentCacheKey, { message: finalText, cachedAt: new Date().toISOString() }, this.config.env.AI_CACHE_AGENT_TTL_MS, {
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    const budgetMode = this.budget.cachedMode();
+    const diagnostics: AgentDiagnostics = {
+      route: counters.fallbackUsed ? "fallback" : "standard",
+      cached: false,
+      modelCalls: counters.llmCalls,
+      retries: counters.retries,
+      fallbackUsed: counters.fallbackUsed,
+      totalMs: Date.now() - startedAt,
+      queueWaitMs: counters.queueWaitMs,
+      ...(budgetMode ? { budgetMode } : {}),
+    };
+    return this.buildChatResponse({
       requestId: ctx.requestId,
       sessionId: activeSession.id,
       message: finalText,
@@ -232,6 +396,32 @@ export class AgentService {
       dataMode: ctx.dataMode,
       model: this.llm.model,
       iterations,
+      diagnostics,
+    });
+  }
+
+  /** Optional diagnostics included only when present (backward compatible). */
+  private buildChatResponse(base: {
+    requestId: string;
+    sessionId: string;
+    message: string;
+    pendingAction?: PendingAction | null;
+    toolCalls?: AgentToolCallSummary[];
+    dataMode: DataMode;
+    model?: string;
+    iterations?: number;
+    diagnostics?: AgentDiagnostics;
+  }): AgentChatResponse {
+    return {
+      requestId: base.requestId,
+      sessionId: base.sessionId,
+      message: base.message,
+      pendingAction: base.pendingAction ?? null,
+      toolCalls: base.toolCalls ?? [],
+      dataMode: base.dataMode,
+      model: base.model ?? "direct",
+      iterations: base.iterations ?? 0,
+      ...(base.diagnostics ? { diagnostics: base.diagnostics } : {}),
     };
   }
 
@@ -388,57 +578,60 @@ export class AgentService {
   // ---------------------------------------------------------------------------
 
   /**
-   * One provider call with full AI telemetry (success and failure) and a
-   * single silent retry for transient provider failures. Errors always
-   * propagate to the caller exactly as in task 2.
+   * One gateway call with full AI telemetry (success and failure). Task 4:
+   * retries/timeouts/fallback live inside the AI Gateway (AI_MAX_RETRIES),
+   * so this method performs exactly one logical call and surfaces the
+   * per-call diagnostics (attempts, fallback, queue wait) to the caller.
    */
   private async chatWithTelemetry(
     conversation: AgentChatMessage[],
     toolSpecs: AgentToolSpec[] | undefined,
-    opts: { aiRequestId: string | null; iteration: number; counters: { llmCalls: number } },
+    opts: {
+      aiRequestId: string | null;
+      iteration: number;
+      counters: { llmCalls: number; retries: number; fallbackUsed: boolean; queueWaitMs: number };
+    },
   ): Promise<AgentCompletion> {
-    let lastError: unknown = null;
-    for (let attempt = 1; attempt <= LLM_TRANSIENT_RETRIES + 1; attempt++) {
-      const startedAt = Date.now();
-      try {
-        const completion = await this.llm.chat(conversation, toolSpecs);
-        opts.counters.llmCalls++;
-        await this.telemetry.recordModelCall({
-          aiRequestId: opts.aiRequestId,
-          provider: "openai-compatible",
-          model: completion.model,
-          callType: "agent",
-          inputTokens: completion.usage?.promptTokens ?? null,
-          outputTokens: completion.usage?.completionTokens ?? null,
-          cachedTokens: completion.usage?.cachedTokens ?? null,
-          latencyMs: completion.latencyMs,
-          status: "success",
-          attempt,
-          agentIteration: opts.iteration,
-        });
-        return completion;
-      } catch (err) {
-        lastError = err;
-        opts.counters.llmCalls++;
-        const code = err instanceof AgentLlmError ? err.code : "AGENT_LLM_UNKNOWN";
-        await this.telemetry.recordModelCall({
-          aiRequestId: opts.aiRequestId,
-          provider: "openai-compatible",
-          model: this.llm.model,
-          callType: "agent",
-          latencyMs: Date.now() - startedAt,
-          status: "error",
-          errorType: code,
-          errorMessage: sanitizeAiError(err),
-          attempt,
-          agentIteration: opts.iteration,
-        });
-        const transient = code === "AGENT_LLM_UNAVAILABLE";
-        if (!transient || attempt > LLM_TRANSIENT_RETRIES) throw err;
-        await new Promise((resolve) => setTimeout(resolve, LLM_RETRY_DELAY_MS));
-      }
+    const startedAt = Date.now();
+    try {
+      const completion = await this.llm.chat(conversation, toolSpecs, {
+        aiRequestId: opts.aiRequestId,
+      });
+      opts.counters.llmCalls++;
+      opts.counters.retries += Math.max(completion.attempts - 1, 0);
+      opts.counters.fallbackUsed = opts.counters.fallbackUsed || completion.fallbackUsed;
+      opts.counters.queueWaitMs = Math.max(opts.counters.queueWaitMs, completion.queueWaitMs);
+      await this.telemetry.recordModelCall({
+        aiRequestId: opts.aiRequestId,
+        provider: "openai-compatible",
+        model: completion.model,
+        callType: "agent",
+        inputTokens: completion.usage?.promptTokens ?? null,
+        outputTokens: completion.usage?.completionTokens ?? null,
+        cachedTokens: completion.usage?.cachedTokens ?? null,
+        latencyMs: completion.latencyMs,
+        status: "success",
+        attempt: completion.attempts,
+        agentIteration: opts.iteration,
+      });
+      return completion;
+    } catch (err) {
+      opts.counters.llmCalls++;
+      const code = err instanceof AgentLlmError ? err.code : "AGENT_LLM_UNKNOWN";
+      await this.telemetry.recordModelCall({
+        aiRequestId: opts.aiRequestId,
+        provider: "openai-compatible",
+        model: this.llm.model,
+        callType: "agent",
+        latencyMs: Date.now() - startedAt,
+        status: "error",
+        errorType: code,
+        errorMessage: sanitizeAiError(err),
+        attempt: 1,
+        agentIteration: opts.iteration,
+      });
+      throw err;
     }
-    throw lastError;
   }
 
   private storedAgentMessage(action: PendingActionRow): string | null {

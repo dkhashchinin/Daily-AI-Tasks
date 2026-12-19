@@ -42,6 +42,8 @@ class Observer {
     this.tools,
     this.config.agentMaxIterations,
     this.logger,
+    fetch,
+    this.config.observerMaxConcurrent,
   );
   readonly alerts = new AlertProcessor(this.telegram, this.metrics, this.logger, this.incidents);
   readonly reports = new ReportService(this.internalApi, this.telegram, this.config);

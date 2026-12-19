@@ -82,6 +82,42 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         setEntries((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", text: res.message }]);
         setPending(res.pendingAction);
       } catch (err) {
+        const apiError = err instanceof ApiError ? err : null;
+        // Task 4 §11: on 429/AI-unavailable show the deterministic auto-report.
+        if (apiError && (apiError.status === 429 || [502, 503, 504].includes(apiError.status ?? 0))) {
+          try {
+            const report = await api.getAutoReport();
+            const rub = (minor: number) =>
+              (minor / 100).toLocaleString("ru-RU", { style: "currency", currency: "RUB" });
+            const largest = report.largestPosition
+              ? `${report.largestPosition.name} — ${report.largestPosition.weightPercent.toFixed(1)}%`
+              : "нет данных";
+            const warnings = report.concentrationWarnings
+              .map((w) => `• ${w.name} (${w.ticker}) — ${w.weightPercent.toFixed(1)}%`)
+              .join("\n");
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: `a-${Date.now()}`,
+                role: "assistant",
+                text:
+                  `${report.notice}\n\n` +
+                  `Всего: ${rub(report.totalValue.amountMinor)}\n` +
+                  `Прибыль/убыток: ${rub(report.profitOrLoss.amountMinor)} (${report.profitOrLossPercent.toFixed(1)}%)\n` +
+                  `Позиций: ${report.positionsCount}; крупнейшая: ${largest}` +
+                  (warnings ? `\n\nВысокая концентрация:\n${warnings}` : ""),
+              },
+            ]);
+            setError(
+              apiError.status === 429
+                ? `Достигнут лимит сообщений. Повторите через ${apiError.body?.retryAfterSeconds ?? 60} сек — пока показан автоотчёт портфеля.`
+                : "AI временно недоступен — показан автоотчёт портфеля.",
+            );
+            return;
+          } catch {
+            // auto-report also failed → plain error below
+          }
+        }
         setError(
           err instanceof ApiError || err instanceof Error
             ? err.message
@@ -198,6 +234,13 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
                 </Text>
               ))}
             </View>
+          ) : null}
+
+          {lastMeta?.diagnostics && !sending ? (
+            <Text style={styles.muted}>
+              Модель: {lastMeta.model} · маршрут: {lastMeta.diagnostics.route} · вызовов:{" "}
+              {lastMeta.diagnostics.modelCalls}
+            </Text>
           ) : null}
         </ScrollView>
 

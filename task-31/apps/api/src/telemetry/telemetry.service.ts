@@ -204,6 +204,26 @@ export class TelemetryService {
   observeAgentRequest(status: TelemetryStatus, iterations: number): void {
     this.metrics.observeAgentRequest(status, iterations);
   }
+
+  /** Task 4: gateway cache hit/miss counter for a payload kind. */
+  observeCache(kind: string, hit: boolean): void {
+    this.metrics.observeCache(kind, hit);
+  }
+
+  /** Task 4: singleflight joins counter for a payload kind. */
+  observeCoalesced(kind: string): void {
+    this.metrics.observeCoalesced(kind);
+  }
+
+  /** Task 4: route counter (direct | cache | economy | standard | fallback). */
+  observeRoute(route: string): void {
+    this.metrics.observeRoute(route);
+  }
+
+  /** Task 4: exposes the metrics registry snapshot helpers for monitoring. */
+  get metricsService(): MetricsService {
+    return this.metrics;
+  }
 }
 
 export interface CostOfCall {

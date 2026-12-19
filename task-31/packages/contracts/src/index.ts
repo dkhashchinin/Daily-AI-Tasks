@@ -192,6 +192,12 @@ export const PortfolioAnalysisResponseSchema = z.object({
   /** Token usage as reported by the provider, when available. */
   usage: AiUsageSchema,
   analysis: PortfolioAnalysisSchema,
+  /**
+   * Task 4: true when the response was served from the analysis cache.
+   * `cachedAt` is when the cached analysis was originally generated.
+   */
+  cached: z.boolean().optional(),
+  cachedAt: z.string().optional(),
 });
 export type PortfolioAnalysisResponse = z.infer<typeof PortfolioAnalysisResponseSchema>;
 
@@ -237,6 +243,32 @@ export const PendingActionSchema = z.object({
 });
 export type PendingAction = z.infer<typeof PendingActionSchema>;
 
+/** How the gateway produced the answer (task 4). */
+export const AiRouteSchema = z.enum(["direct", "cache", "economy", "standard", "fallback"]);
+export type AiRoute = z.infer<typeof AiRouteSchema>;
+
+export const AgentDiagnosticsSchema = z.object({
+  /** Gateway route used for this answer. */
+  route: AiRouteSchema,
+  /** True when the answer came from the response cache. */
+  cached: z.boolean(),
+  /** ISO-8601 of when the cached answer was originally generated. */
+  cachedAt: z.string().optional(),
+  /** Number of paid model calls (0 for direct/cache hits). */
+  modelCalls: z.number().int().nonnegative(),
+  /** Number of retried model attempts (excluding the first attempt). */
+  retries: z.number().int().nonnegative(),
+  /** True when the fallback model produced (or attempted) the answer. */
+  fallbackUsed: z.boolean(),
+  /** Total wall-clock time of the turn. */
+  totalMs: z.number().int().nonnegative(),
+  /** Time spent waiting in the gateway queue. */
+  queueWaitMs: z.number().int().nonnegative(),
+  /** Daily budget mode at the time of the request (internal guard state). */
+  budgetMode: z.enum(["NORMAL", "WARNING", "ECONOMY", "RESTRICTED"]).optional(),
+});
+export type AgentDiagnostics = z.infer<typeof AgentDiagnosticsSchema>;
+
 export const AgentChatResponseSchema = z.object({
   requestId: z.string(),
   sessionId: z.string().uuid(),
@@ -249,6 +281,11 @@ export const AgentChatResponseSchema = z.object({
   dataMode: DataModeSchema,
   model: z.string(),
   iterations: z.number().int().nonnegative(),
+  /**
+   * Task 4 gateway diagnostics ("Что сделал помощник" extension). Optional so
+   * that older clients keep parsing the response.
+   */
+  diagnostics: AgentDiagnosticsSchema.optional(),
 });
 export type AgentChatResponse = z.infer<typeof AgentChatResponseSchema>;
 
@@ -325,6 +362,12 @@ export const ApiErrorResponseSchema = z.object({
   timestamp: z.string().optional(),
   /** Optional extra details, e.g. validation issues. Must not contain secrets. */
   details: z.record(z.unknown()).optional(),
+  /** Task 4: seconds after which the client may retry (rate/budget limits). */
+  retryAfterSeconds: z.number().int().nonnegative().optional(),
+  /** Task 4: the limit value that was hit, when applicable. */
+  limit: z.number().int().nonnegative().optional(),
+  /** Task 4: remaining allowed requests in the current window, when applicable. */
+  remaining: z.number().int().nonnegative().optional(),
 });
 export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
 
@@ -343,12 +386,52 @@ export const HealthResponseSchema = z.object({
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// Graceful degradation: deterministic auto-report WITHOUT any AI (task 4, §11)
+// ---------------------------------------------------------------------------
+
+export const PortfolioAutoReportSchema = z.object({
+  requestId: z.string(),
+  generatedAt: z.string(),
+  dataMode: DataModeSchema,
+  /** Always "auto-report": marks this as a deterministic backend calculation. */
+  kind: z.literal("auto-report"),
+  /** Explicit statement that no AI was involved. */
+  notice: z.string(),
+  currency: CurrencyCodeSchema,
+  totalValue: MoneySchema,
+  investedValue: MoneySchema,
+  profitOrLoss: MoneySchema,
+  profitOrLossPercent: z.number(),
+  positionsCount: z.number().int().nonnegative(),
+  largestPosition: z
+    .object({
+      ticker: z.string(),
+      name: z.string(),
+      weightPercent: z.number(),
+      marketValue: MoneySchema,
+    })
+    .nullable(),
+  assetAllocation: z.array(AllocationItemSchema),
+  /** Positions above the configured concentration threshold. */
+  concentrationWarnings: z.array(
+    z.object({
+      ticker: z.string(),
+      name: z.string(),
+      weightPercent: z.number(),
+      thresholdPercent: z.number(),
+    }),
+  ),
+});
+export type PortfolioAutoReport = z.infer<typeof PortfolioAutoReportSchema>;
+
+// ---------------------------------------------------------------------------
 // API v1 route paths (single source of truth for client and server)
 // ---------------------------------------------------------------------------
 
 export const API_ROUTES = {
   health: "/api/v1/health",
   portfolio: "/api/v1/portfolio",
+  portfolioAutoReport: "/api/v1/portfolio/auto-report",
   aiPortfolioAnalysis: "/api/v1/ai/portfolio-analysis",
   agentChat: "/api/v1/agent/chat",
   agentActionConfirm: "/api/v1/agent/actions/:id/confirm",

@@ -7,8 +7,20 @@ import {
 } from "@investai/contracts";
 import { AiError, AI_PROVIDER, type AiProvider } from "./ai.types";
 import { PortfolioService } from "../portfolio/portfolio.service";
+import { ConfigService } from "../config/config.service";
 import { TelemetryService } from "../telemetry/telemetry.service";
 import { getRequestId } from "../common/request-context";
+import { ApiException } from "../common/api-exception";
+import { HttpStatus } from "@nestjs/common";
+import { UserLimitsService } from "../gateway/user-limits.service";
+import { ModelRouter } from "../gateway/model-router";
+import { caches, coalescer } from "../gateway/caches";
+import { hashKey } from "../gateway/llm-cache";
+import type { CacheEntryMeta } from "../gateway/llm-cache";
+import { DEMO_USER_ID } from "../demo-user";
+
+/** Bumped on prompt/analysis-contract changes → invalidates cache keys. */
+const ANALYSIS_PROMPT_VERSION = "v2-task4";
 
 function extractJson(content: string): unknown {
   const trimmed = content.trim();
@@ -36,15 +48,53 @@ function extractJson(content: string): unknown {
   throw new AiError("AI_INVALID_RESPONSE", "Model output is not valid JSON");
 }
 
+/**
+ * Stable cache key for an analysis: normalized question + backend-computed
+ * data hash + data mode + prompt version. The data hash guarantees a cached
+ * analysis is never served for different portfolio data.
+ */
+function analysisCacheKey(question: string, payload: Record<string, unknown>, dataMode: string): string {
+  return hashKey("analysis", question.trim().toLowerCase(), dataMode, ANALYSIS_PROMPT_VERSION, JSON.stringify(payload.summary), JSON.stringify(payload.portfolio));
+}
+
 @Injectable()
 export class AiAnalysisService {
   constructor(
     @Inject(AI_PROVIDER) private readonly aiProvider: AiProvider,
     private readonly portfolioService: PortfolioService,
+    private readonly config: ConfigService,
     private readonly telemetry: TelemetryService,
+    private readonly limits: UserLimitsService,
+    private readonly router: ModelRouter,
   ) {}
 
-  async analyze(question: string | undefined): Promise<PortfolioAnalysisResponse> {
+  async analyze(question: string | undefined, refresh = false): Promise<PortfolioAnalysisResponse> {
+    // Task 4 §7: per-user limits apply to every AI entry point.
+    const userKey = `user:${DEMO_USER_ID}`;
+    const admission = this.limits.admit(userKey);
+    if (!admission.allowed) {
+      const retryAfterS = Math.max(Math.ceil((admission.retryAfterMs ?? 1_000) / 1_000), 1);
+      throw new ApiException(
+        "RATE_LIMITED",
+        `Достигнут лимит AI-запросов. Повторите через ${retryAfterS} сек. ` +
+          "Просмотр портфеля и сохранённых результатов остаётся доступным.",
+        HttpStatus.TOO_MANY_REQUESTS,
+        {
+          retryAfterMs: admission.retryAfterMs ?? 1_000,
+          limit: admission.limit,
+          remaining: admission.remaining ?? 0,
+          scope: admission.scope,
+        },
+      );
+    }
+    try {
+      return await this.analyzeInner(question, refresh);
+    } finally {
+      this.limits.complete(userKey);
+    }
+  }
+
+  private async analyzeInner(question: string | undefined, refresh: boolean): Promise<PortfolioAnalysisResponse> {
     const resolvedQuestion = question?.trim() || DEFAULT_ANALYSIS_QUESTION;
     const portfolioResponse = await this.portfolioService.getPortfolioResponse();
 
@@ -57,6 +107,9 @@ export class AiAnalysisService {
       currency: m.currency,
     });
     const p = portfolioResponse;
+    // Task 4 §6: compact payload. summary.positions already carries per-position
+    // metrics (quantity, sector, prices included), so the duplicated
+    // portfolio.positions block is dropped (~35% fewer prompt chars).
     const payload = {
       question: resolvedQuestion,
       unitsNote:
@@ -64,16 +117,6 @@ export class AiAnalysisService {
       portfolio: {
         name: p.portfolio.name,
         currency: p.portfolio.currency,
-        isDemo: p.portfolio.isDemo,
-        positions: p.portfolio.positions.map((pos) => ({
-          ticker: pos.ticker,
-          name: pos.name,
-          assetType: pos.assetType,
-          sector: pos.sector,
-          quantity: pos.quantity,
-          averagePrice: money(pos.averagePrice),
-          currentPrice: money(pos.currentPrice),
-        })),
       },
       summary: {
         totalValue: money(p.summary.totalValue),
@@ -110,12 +153,58 @@ export class AiAnalysisService {
       },
     };
 
+    const key = analysisCacheKey(resolvedQuestion, payload, portfolioResponse.dataMode);
+
+    // Task 4 §4: response cache + singleflight coalescing (refresh=true reads
+    // past the cache but still respects limits/budget).
+    if (!refresh) {
+      const hit = caches.analysis.get<{ response: PortfolioAnalysisResponse }>(key);
+      if (hit) {
+        this.telemetry.observeCache("analysis", true);
+        const cached = hit.value.response;
+        return { ...cached, cached: true, cachedAt: hit.meta.createdAt };
+      }
+      this.telemetry.observeCache("analysis", false);
+      const joined = coalescer.run(`analysis:${key}`, () => this.generate(resolvedQuestion, payload, portfolioResponse.dataMode));
+      if (joined.coalesced) this.telemetry.observeCoalesced("analysis");
+      return joined.promise;
+    }
+    return this.generate(resolvedQuestion, payload, portfolioResponse.dataMode);
+  }
+
+  private async generate(
+    resolvedQuestion: string,
+    payload: Record<string, unknown>,
+    dataMode: "mock" | "sandbox" | "live",
+  ): Promise<PortfolioAnalysisResponse> {
+    const key = analysisCacheKey(resolvedQuestion, payload, dataMode);
+    // Task 4 §5: model routing (standard vs economy by budget mode).
+    const route = this.router.routeForNoToolCall();
+    this.telemetry.observeRoute(route.route);
+
     const aiRequestId = await this.telemetry.startAiRequest("analysis");
     const requestStartedAt = Date.now();
     let completion: Awaited<ReturnType<typeof this.aiProvider.completeAnalysis>>;
     try {
-      completion = await this.aiProvider.completeAnalysis({ question: resolvedQuestion, payload });
+      completion = await this.aiProvider.completeAnalysis({
+        question: resolvedQuestion,
+        payload,
+        route: route.route,
+        modelOverride: route.route === "economy" ? route.model : undefined,
+      });
     } catch (err) {
+      // Task 4 §11 graceful degradation: serve the (possibly stale) cached
+      // analysis instead of a hard failure when AI is unavailable.
+      const stale = caches.analysis.getStale<{ response: PortfolioAnalysisResponse }>(key);
+      if (stale) {
+        this.telemetry.observeCache("analysis-stale", true);
+        const response = {
+          ...stale.value.response,
+          cached: true,
+          cachedAt: stale.meta.createdAt,
+        };
+        return response;
+      }
       const errorType = err instanceof AiError ? err.code : "AI_UNKNOWN";
       await this.telemetry.recordModelCall({
         aiRequestId,
@@ -182,13 +271,15 @@ export class AiAnalysisService {
     const result: PortfolioAnalysisResponse = {
       requestId: getRequestId() ?? "unknown",
       generatedAt: new Date().toISOString(),
-      dataMode: portfolioResponse.dataMode,
+      dataMode,
       model: completion.model,
       latencyMs: completion.latencyMs,
       usage: completion.usage,
       analysis: analysis.data,
     };
     const validated = PortfolioAnalysisResponseSchema.parse(result);
+    const meta: CacheEntryMeta = { createdAt: result.generatedAt };
+    caches.analysis.set(key, { response: validated }, this.config.env.AI_CACHE_ANALYSIS_TTL_MS, meta);
     return validated;
   }
 }

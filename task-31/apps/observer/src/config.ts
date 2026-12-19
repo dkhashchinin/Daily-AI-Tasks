@@ -34,6 +34,10 @@ export interface ObserverConfig {
   timezone: string;
   /** Postgres DSN for MonitoringIncident writes (optional). */
   databaseUrl: string;
+
+  // --- Task 4: gateway-aware observer ---
+  /** Max concurrent observer AI requests (gateway protection, default 1). */
+  observerMaxConcurrent: number;
 }
 
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -93,5 +97,7 @@ export function loadObserverConfig(): ObserverConfig {
       : "mon",
     timezone: str("OBSERVER_TIMEZONE", "Europe/Moscow"),
     databaseUrl: str("DATABASE_URL"),
+
+    observerMaxConcurrent: int("AI_OBSERVER_MAX_CONCURRENT", 1, 1, 10),
   };
 }

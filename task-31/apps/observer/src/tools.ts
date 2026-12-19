@@ -177,6 +177,74 @@ function buildTools(api: InternalApiClient): ToolDefinition[] {
       },
       run: () => api.get("server"),
     },
+
+    // --- Task 4: gateway optimization & reliability endpoints (read-only) ---
+
+    {
+      spec: {
+        type: "function",
+        function: {
+          name: "cache_stats",
+          description:
+            "Статистика кэшей AI-gateway (task 4): размер, попадания/промахи, hit-rate, вытеснения по каждому кэшу; счётчики singleflight-объединений.",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      run: () => api.get("cache-stats"),
+    },
+    {
+      spec: {
+        type: "function",
+        function: {
+          name: "routing_stats",
+          description:
+            "Маршрутизация моделей (task 4): стандартная/экономная/fallback модели, текущий режим бюджета и распределение запросов по маршрутам.",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      run: () => api.get("routing-stats"),
+    },
+    {
+      spec: {
+        type: "function",
+        function: {
+          name: "budget_status",
+          description:
+            "Состояние дневного AI-бюджета (task 4): лимит, потрачено, зарезервировано, остаток, процент использования, режим (NORMAL/WARNING/ECONOMY/RESTRICTED).",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      run: () => api.get("budget-status"),
+    },
+    {
+      spec: {
+        type: "function",
+        function: {
+          name: "reliability_stats",
+          description:
+            "Надёжность AI-gateway (task 4): состояние circuit breaker по моделям, таймауты, fallback-переключения, ретраи, отказы лимитов и бюджета, глубина очереди.",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      run: () => api.get("reliability-stats"),
+    },
+    {
+      spec: {
+        type: "function",
+        function: {
+          name: "compare_baseline",
+          description:
+            "Сравнение оптимизаций (task 4): текущие p50/p95 латентности и средняя стоимость запроса против базового отчёта Дня 33 (reports/day-33-source/baseline.json).",
+          parameters: {
+            type: "object",
+            properties: {
+              hours: { type: "string", description: "Окно текущих метрик в часах (1-168), по умолчанию 24." },
+            },
+          },
+        },
+      },
+      run: (args) => api.get("compare-baseline", { hours: args.hours ?? "24" }),
+    },
   ];
 }
 
