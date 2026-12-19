@@ -15,7 +15,8 @@ interface PromResponse {
   status: string;
   data?: {
     resultType?: string;
-    result?: PromInstantVector[];
+    /** vector: [{metric,value}]; scalar: [timestamp, valueString]. */
+    result?: unknown;
   };
   error?: string;
 }
@@ -44,10 +45,21 @@ export class PrometheusClient {
         throw new Error(`Prometheus HTTP ${res.status}`);
       }
       const body = (await res.json()) as PromResponse;
-      if (body.status !== "success" || !body.data?.result) {
+      if (body.status !== "success" || body.data === undefined) {
         throw new Error(body.error ?? "unexpected Prometheus response");
       }
-      const first = body.data.result[0];
+      // Scalar queries ("1", single-number expressions) return result as
+      // [timestamp, valueString] instead of a vector of samples.
+      if (body.data.resultType === "scalar" && Array.isArray(body.data.result)) {
+        const [ts, raw] = body.data.result as [number, string];
+        const parsed = Number(raw);
+        return {
+          value: Number.isFinite(parsed) ? parsed : null,
+          timestampMs: Number.isFinite(ts) ? Math.round(ts * 1000) : null,
+        };
+      }
+      const samples = Array.isArray(body.data.result) ? (body.data.result as PromInstantVector[]) : [];
+      const first = samples[0];
       if (!first) return { value: null, timestampMs: null };
       const parsed = Number(first.value[1]);
       return {
@@ -77,10 +89,11 @@ export class PrometheusClient {
       });
       if (!res.ok) throw new Error(`Prometheus HTTP ${res.status}`);
       const body = (await res.json()) as PromResponse;
-      if (body.status !== "success" || !body.data?.result) {
+      if (body.status !== "success" || body.data === undefined) {
         throw new Error(body.error ?? "unexpected Prometheus response");
       }
-      return body.data.result
+      const samples = Array.isArray(body.data.result) ? (body.data.result as PromInstantVector[]) : [];
+      return samples
         .map((r) => ({
           labels: r.metric,
           value: Number(r.value[1]),

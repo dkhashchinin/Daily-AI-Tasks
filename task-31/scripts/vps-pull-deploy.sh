@@ -92,11 +92,12 @@ deploy_files="$(git diff --name-only "$deployed_sha" "$new_sha" | grep '^task-31
 api_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/api/|packages/|docker-compose\.yml|infra/docker/api\.Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|infra/certs/)' || true)"
 web_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/web/|packages/|docker-compose\.yml|infra/docker/web\.Dockerfile|infra/docker/web\.nginx\.conf|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json)' || true)"
 observer_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/observer/|infra/docker/observer\.Dockerfile)' || true)"
+caddy_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(infra/caddy/)' || true)"
 
 echo "deploying $(git rev-parse --short "$new_sha") (deployed was $(git rev-parse --short "$deployed_sha"))..."
 git checkout -q -B "$BRANCH" "$new_sha"
 
-if [ -z "$api_changed" ] && [ -z "$web_changed" ] && [ -z "$observer_changed" ]; then
+if [ -z "$api_changed" ] && [ -z "$web_changed" ] && [ -z "$observer_changed" ] && [ -z "$caddy_changed" ]; then
   echo "no image-relevant changes; restarting containers only"
   docker compose --profile monitoring up -d --remove-orphans
   for i in $(seq 1 24); do
@@ -119,5 +120,6 @@ images=""
 [ -n "$api_changed" ] && images="api"
 [ -n "$web_changed" ] && images="$images web"
 [ -n "$observer_changed" ] && images="$images observer"
+[ -n "$caddy_changed" ] && images="$images caddy"
 
 deploy_stack "$images" || exit 1
