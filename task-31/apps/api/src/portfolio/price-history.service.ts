@@ -86,8 +86,8 @@ export class PriceHistoryService {
         {
           instrumentId,
           interval: CANDLE_INTERVAL_DAY,
-          fromIsoString: from.toISOString(),
-          toIsoString: to.toISOString(),
+          from: from.toISOString(),
+          to: to.toISOString(),
         },
         GetCandlesResponseSchema.parse,
       );

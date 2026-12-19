@@ -16,6 +16,10 @@ COPY tsconfig.base.json turbo.json ./
 COPY packages ./packages
 COPY apps/web ./apps/web
 
+# Cap the Node heap during compilation: this VPS is small, an unlimited heap
+# drives the box into swap thrashing and the build never finishes.
+ARG NODE_OPTIONS=--max-old-space-size=1024
+ENV NODE_OPTIONS=${NODE_OPTIONS}
 RUN corepack pnpm exec turbo run build --filter=@investai/web...
 
 # --- Runtime stage: nginx serving the static bundle --------------------------

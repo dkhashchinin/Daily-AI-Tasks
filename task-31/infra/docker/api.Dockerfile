@@ -28,6 +28,10 @@ COPY apps/api ./apps/api
 # @prisma/client ships stub types until the client is generated from the schema.
 RUN corepack pnpm --filter @investai/api exec prisma generate
 
+# Cap the Node heap during compilation: this VPS is small, an unlimited heap
+# drives the box into swap thrashing and the build never finishes.
+ARG NODE_OPTIONS=--max-old-space-size=1024
+ENV NODE_OPTIONS=${NODE_OPTIONS}
 RUN corepack pnpm exec turbo run build --filter=@investai/api...
 
 # --- Runtime stage: production dependencies + compiled output ----------------
