@@ -220,6 +220,10 @@ services:
     restart: unless-stopped
     logging: *default-logging
     profiles: ["monitoring"]
+    # The VPS hosting blocks Telegram DC1 (149.154.166.x) but allows DC2;
+    # pin the reachable Bot API host so the observer can send messages.
+    extra_hosts:
+      - "api.telegram.org:149.154.167.220"
     depends_on:
       - prometheus
 
