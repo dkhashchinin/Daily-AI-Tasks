@@ -15,7 +15,12 @@ const DIRECT_RULES: Array<{ kind: DirectAnswerKind; patterns: RegExp[] }> = [
   {
     kind: "portfolio_value",
     patterns: [
-      /сколько\s+(стоит|стоил)/i,
+      // "Сколько (сейчас/сегодня/примерно) стоит (мой) портфель" — anchored to
+      // the portfolio, so stock-price questions ("сколько стоит SBER?") are
+      // NOT direct-answered with the portfolio total.
+      /сколько\s+(сейчас\s+|сегодня\s+|примерно\s+|там\s+)?стоит\s+(мой\s+|весь\s+|наш\s+)?портфел/i,
+      /сколько\s+(стоил\w*)\s+(мой\s+|весь\s+|наш\s+)?портфел/i,
+      /поч[её]м\s+(мой\s+|весь\s+)?портфел/i,
       /стоимость\s+(моего\s+)?портфел/i,
       /общая\s+стоимость/i,
       /итого(вая)?\s+стоимость/i,

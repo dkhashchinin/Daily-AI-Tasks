@@ -264,6 +264,8 @@ export const AgentDiagnosticsSchema = z.object({
   totalMs: z.number().int().nonnegative(),
   /** Time spent waiting in the gateway queue. */
   queueWaitMs: z.number().int().nonnegative(),
+  /** Actual model cost of the turn in ₽ (null when usage was unknown; 0 for direct/cache). */
+  costRub: z.number().nullable().optional(),
   /** Daily budget mode at the time of the request (internal guard state). */
   budgetMode: z.enum(["NORMAL", "WARNING", "ECONOMY", "RESTRICTED"]).optional(),
 });

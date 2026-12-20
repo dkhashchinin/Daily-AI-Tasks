@@ -223,8 +223,9 @@ export function ChatPanel({ onActionResolved }: { onActionResolved?: () => void 
               <>
                 {" · маршрут: "}
                 {lastMeta.diagnostics.route === "direct" ? "прямой" : lastMeta.diagnostics.route}
-                {" · вызовов: "}
-                {lastMeta.diagnostics.modelCalls}
+                {lastMeta.diagnostics.costRub != null
+                  ? ` · ${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(lastMeta.diagnostics.costRub)} ₽`
+                  : ""}
                 {lastMeta.diagnostics.queueWaitMs > 500 ? ` · ожидание ${(lastMeta.diagnostics.queueWaitMs / 1000).toFixed(1)} с` : ""}
               </>
             ) : null}

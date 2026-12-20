@@ -265,6 +265,7 @@ function makeHarness() {
       fallbackUsed: false,
       attempts: 1,
       queueWaitMs: 0,
+      costRub: c.costRub ?? null,
     });
   }
 

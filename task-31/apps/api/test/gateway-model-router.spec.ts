@@ -40,6 +40,28 @@ describe("ModelRouter", () => {
     });
   });
 
+  it("matches the portfolio-value question with filler words between 'сколько' and 'стоит'", () => {
+    const router = new ModelRouter(makeConfig(), makeBudget());
+    expect(router.routeForChat("Сколько сейчас стоит мой портфель?")).toEqual({
+      route: "direct",
+      answerKind: "portfolio_value",
+    });
+    expect(router.routeForChat("Сколько сегодня стоит портфель?")).toEqual({
+      route: "direct",
+      answerKind: "portfolio_value",
+    });
+    expect(router.routeForChat("Почём мой портфель?")).toEqual({
+      route: "direct",
+      answerKind: "portfolio_value",
+    });
+  });
+
+  it("does not direct-answer stock-price questions with the portfolio total", () => {
+    const router = new ModelRouter(makeConfig(), makeBudget());
+    expect(router.routeForChat("Сколько стоит акция Сбербанка?").route).toBe("standard");
+    expect(router.routeForChat("Сколько стоит SBER?").route).toBe("standard");
+  });
+
   it("never routes mutating or complex intents directly", () => {
     const router = new ModelRouter(makeConfig(), makeBudget());
     // "добавь" (mutating) — must reach the agent even with direct keywords.

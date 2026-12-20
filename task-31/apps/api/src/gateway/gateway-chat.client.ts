@@ -45,6 +45,8 @@ export interface GatewayChatResult {
   fallbackUsed: boolean;
   /** Time the request spent waiting for a queue slot (ms). */
   queueWaitMs: number;
+  /** Settled cost of this call in ₽ (null when provider usage was unknown). */
+  costRub: number | null;
 }
 
 export type GatewayErrorCode =
@@ -463,12 +465,14 @@ export class GatewayChatClient {
 
     // Settle the actual cost when usage is known; unknown usage keeps the
     // conservative reserve as spent (tokens may have been billed).
+    let settledCostRub: number | null = null;
     if (usage && typeof usage.totalTokens === "number") {
       const cost = await this.pricing.computeCost(model, "chat", {
         inputTokens: usage.promptTokens ?? null,
         outputTokens: usage.completionTokens ?? null,
         cachedTokens: usage.cachedTokens ?? null,
       });
+      settledCostRub = cost.costTotalRub ?? null;
       await this.budget.settle(reservedRub, cost.costTotalRub ?? reservedRub, cost.costStatus === "unknown");
     } else {
       await this.budget.settle(reservedRub, reservedRub, true);
@@ -521,6 +525,7 @@ export class GatewayChatClient {
       fallbackUsed: isFallback,
       // Overwritten by chat() with the measured per-request queue wait.
       queueWaitMs: 0,
+      costRub: settledCostRub,
     };
   }
 }

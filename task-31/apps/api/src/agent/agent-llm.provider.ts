@@ -37,6 +37,8 @@ export interface AgentCompletion {
   attempts: number;
   /** Task 4: queue wait in ms. */
   queueWaitMs: number;
+  /** Task 4: settled cost of this call in ₽ (null when usage was unknown). */
+  costRub: number | null;
 }
 
 export class AgentLlmError extends Error {
@@ -130,6 +132,7 @@ export class AgentLlmProvider {
         fallbackUsed: result.fallbackUsed,
         attempts: result.attempts,
         queueWaitMs: result.queueWaitMs,
+        costRub: result.costRub,
       };
     } catch (err) {
       if (err instanceof GatewayError) {

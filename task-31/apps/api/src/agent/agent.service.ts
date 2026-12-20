@@ -184,6 +184,7 @@ export class AgentService {
         fallbackUsed: false,
         totalMs: Date.now() - startedAt,
         queueWaitMs: 0,
+        costRub: 0,
       };
       return this.buildChatResponse({
         requestId: ctx.requestId,
@@ -235,6 +236,7 @@ export class AgentService {
           fallbackUsed: false,
           totalMs: Date.now() - startedAt,
           queueWaitMs: 0,
+          costRub: 0,
         };
         return this.buildChatResponse({
           requestId: ctx.requestId,
@@ -264,7 +266,7 @@ export class AgentService {
     let pendingAction: PendingAction | null = null;
     let finalText: string | null = null;
     let iterations = 0;
-    const counters = { llmCalls: 0, retries: 0, fallbackUsed: false, queueWaitMs: 0 };
+    const counters = { llmCalls: 0, retries: 0, fallbackUsed: false, queueWaitMs: 0, costRub: 0 };
     const loopResults = new Map<string, unknown>();
 
     for (let i = 0; i < this.config.env.AGENT_MAX_ITERATIONS; i++) {
@@ -385,6 +387,7 @@ export class AgentService {
       fallbackUsed: counters.fallbackUsed,
       totalMs: Date.now() - startedAt,
       queueWaitMs: counters.queueWaitMs,
+      costRub: Number(counters.costRub.toFixed(4)),
       ...(budgetMode ? { budgetMode } : {}),
     };
     return this.buildChatResponse({
@@ -589,7 +592,7 @@ export class AgentService {
     opts: {
       aiRequestId: string | null;
       iteration: number;
-      counters: { llmCalls: number; retries: number; fallbackUsed: boolean; queueWaitMs: number };
+      counters: { llmCalls: number; retries: number; fallbackUsed: boolean; queueWaitMs: number; costRub: number };
     },
   ): Promise<AgentCompletion> {
     const startedAt = Date.now();
@@ -601,6 +604,7 @@ export class AgentService {
       opts.counters.retries += Math.max(completion.attempts - 1, 0);
       opts.counters.fallbackUsed = opts.counters.fallbackUsed || completion.fallbackUsed;
       opts.counters.queueWaitMs = Math.max(opts.counters.queueWaitMs, completion.queueWaitMs);
+      opts.counters.costRub += completion.costRub ?? 0;
       await this.telemetry.recordModelCall({
         aiRequestId: opts.aiRequestId,
         provider: "openai-compatible",

@@ -238,8 +238,11 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
 
           {lastMeta?.diagnostics && !sending ? (
             <Text style={styles.muted}>
-              Модель: {lastMeta.model} · маршрут: {lastMeta.diagnostics.route} · вызовов:{" "}
-              {lastMeta.diagnostics.modelCalls}
+              Модель: {lastMeta.model} · маршрут: {lastMeta.diagnostics.route}
+              {lastMeta.diagnostics.costRub != null
+                ? ` · ${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(lastMeta.diagnostics.costRub)} ₽`
+                : ""}
+              {` · вызовов: ${lastMeta.diagnostics.modelCalls}`}
             </Text>
           ) : null}
         </ScrollView>
