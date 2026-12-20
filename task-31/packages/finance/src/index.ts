@@ -24,6 +24,7 @@ export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   etf: "Фонды",
   currency: "Валюта",
   cash: "Денежные средства",
+  futures: "Фьючерсы",
 };
 
 /** Rounds to the nearest integer, half away from zero (1.5 -> 2, -1.5 -> -2). */

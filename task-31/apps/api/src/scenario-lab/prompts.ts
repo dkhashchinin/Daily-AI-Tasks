@@ -17,7 +17,7 @@ export const SCENARIO_INTERPRET_SYSTEM_PROMPT = `Ты — парсер сцен�
 2. target.type допустим только:
    - "position" — конкретный инструмент: укажи ticker (или positionId) ИЗ КАТАЛОГА;
    - "sector" — отрасль целиком: укажи sector из поля sector в каталоге;
-   - "asset_class" — класс активов: assetClass строго один из "stock" | "bond" | "etf" | "cash";
+   - "asset_class" — класс активов: assetClass строго один из "stock" | "bond" | "etf" | "cash" | "currency" | "futures";
    - "largest_position" — крупнейшая позиция портфеля (указываешь только type).
 3. shockPercent — целое или дробное число, СТРОГО в диапазоне от -100 до 100 (процент изменения цены).
    «упадёт на 20%» → -20; «вырастет на 10%» → +10; «обнулится» → -100.
@@ -30,7 +30,7 @@ export const SCENARIO_INTERPRET_SYSTEM_PROMPT = `Ты — парсер сцен�
   "status": "ready" | "needs_clarification",
   "shocks": [
     {
-      "target": { "type": "position" | "sector" | "asset_class" | "largest_position", "positionId"?: "string", "ticker"?: "string", "sector"?: "string", "assetClass"?: "stock" | "bond" | "etf" | "cash" },
+      "target": { "type": "position" | "sector" | "asset_class" | "largest_position", "positionId"?: "string", "ticker"?: "string", "sector"?: "string", "assetClass"?: "stock" | "bond" | "etf" | "cash" | "currency" | "futures" },
       "shockPercent": number
     }
   ],

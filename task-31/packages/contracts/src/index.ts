@@ -22,7 +22,7 @@ import { z } from "zod";
 // Enums / scalar aliases
 // ---------------------------------------------------------------------------
 
-export const ASSET_TYPES = ["stock", "bond", "etf", "currency", "cash"] as const;
+export const ASSET_TYPES = ["stock", "bond", "etf", "currency", "cash", "futures"] as const;
 export const AssetTypeSchema = z.enum(ASSET_TYPES);
 export type AssetType = z.infer<typeof AssetTypeSchema>;
 

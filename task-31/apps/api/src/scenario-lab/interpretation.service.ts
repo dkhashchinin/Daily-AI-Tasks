@@ -36,6 +36,8 @@ const ASSET_CLASS_LABELS: Record<string, string> = {
   bond: "Облигации",
   etf: "Фонды (ETF)",
   cash: "Кэш",
+  currency: "Валюта",
+  futures: "Фьючерсы",
 };
 
 interface CatalogEntry {
@@ -343,7 +345,7 @@ export class ScenarioInterpretationService {
     return {
       target: {
         type: "asset_class",
-        assetClass: assetClass as "stock" | "bond" | "etf" | "cash",
+        assetClass: assetClass as (typeof ASSET_TYPES)[number],
       },
       label: `Класс активов: ${ASSET_CLASS_LABELS[assetClass] ?? assetClass}`,
     };

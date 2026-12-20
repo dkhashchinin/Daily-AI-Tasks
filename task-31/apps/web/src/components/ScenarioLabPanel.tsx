@@ -38,6 +38,7 @@ const ASSET_TYPE_LABELS: Record<(typeof ASSET_TYPES)[number], string> = {
   etf: "Фонды",
   currency: "Валюта",
   cash: "Кэш",
+  futures: "Фьючерсы",
 };
 
 const STATUS_ICONS: Record<string, string> = {

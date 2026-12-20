@@ -28,6 +28,8 @@ const CLASS_LABELS: Record<string, string> = {
   bond: "облигации",
   etf: "фонды",
   cash: "кэш",
+  currency: "валюта",
+  futures: "фьючерсы",
 };
 
 export interface ExplainTarget {

@@ -139,7 +139,7 @@ export function quotationToMinorUnits(q: Quotation | null | undefined): number {
   return Math.round(value * 100);
 }
 
-export function mapInstrumentType(raw: string | undefined): "stock" | "bond" | "etf" | "currency" | "cash" {
+export function mapInstrumentType(raw: string | undefined): "stock" | "bond" | "etf" | "currency" | "cash" | "futures" {
   switch (raw) {
     case "share":
       return "stock";
@@ -150,6 +150,8 @@ export function mapInstrumentType(raw: string | undefined): "stock" | "bond" | "
       return "etf";
     case "currency":
       return "currency";
+    case "futures":
+      return "futures";
     default:
       return "stock";
   }
