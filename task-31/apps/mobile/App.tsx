@@ -19,6 +19,7 @@ import type {
 
 import { api, DEMO_QUESTION } from "./src/api";
 import { ChatScreen } from "./src/Chat";
+import { ScenarioLabScreen } from "./src/ScenarioLab";
 import {
   formatMinor,
   formatPercent,
@@ -78,6 +79,7 @@ function Main() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [scenarioOpen, setScenarioOpen] = useState(false);
   const [listsKey, setListsKey] = useState(0);
   const [lists, setLists] = useState<{
     watchlist: { ticker: string; name: string }[];
@@ -213,6 +215,10 @@ function Main() {
     return <ChatScreen onBack={() => { setChatOpen(false); setListsKey((k) => k + 1); }} />;
   }
 
+  if (scenarioOpen) {
+    return <ScenarioLabScreen onBack={() => setScenarioOpen(false)} />;
+  }
+
   const hasLists =
     !!lists && (lists.watchlist.length > 0 || lists.notes.length > 0 || lists.alerts.length > 0);
 
@@ -272,6 +278,16 @@ function Main() {
             <Text style={styles.sectionTitle}>Позиции · {String(summary.positionsCount)}</Text>
           }
         />
+
+        <Pressable style={styles.card} onPress={() => setScenarioOpen(true)}>
+          <Text style={styles.cardTitle}>Лаборатория сценариев</Text>
+          <Text style={styles.muted}>
+            «Что будет, если…»: распознайте сценарий словами, двигайте ползунки шоков и сравните с лимитами вашей стратегии.
+          </Text>
+          <View style={styles.button}>
+            <Text style={styles.buttonText}>Открыть лабораторию</Text>
+          </View>
+        </Pressable>
 
         <Pressable style={styles.card} onPress={() => setChatOpen(true)}>
           <Text style={styles.cardTitle}>AI-помощник</Text>

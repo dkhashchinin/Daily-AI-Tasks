@@ -202,8 +202,14 @@ export function calculatePortfolioSummary(portfolio: Portfolio): PortfolioSummar
       roundPercent(largest.reduce((sum, m) => sum + m.weightPercent, 0)),
     assetAllocation: calculateAssetAllocation(metrics, totalValueMinor, portfolio.currency),
     sectorAllocation: calculateSectorAllocation(metrics, totalValueMinor, portfolio.currency),
-    positions: [...metrics].sort(
-      (a, b) => b.marketValue.amountMinor - a.marketValue.amountMinor,
-    ),
-  };
+      positions: [...metrics].sort(
+        (a, b) => b.marketValue.amountMinor - a.marketValue.amountMinor,
+      ),
+    };
 }
+
+// ---------------------------------------------------------------------------
+// Task 5: Scenario Lab deterministic simulation engine
+// ---------------------------------------------------------------------------
+
+export * from "./scenario";

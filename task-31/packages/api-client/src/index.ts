@@ -12,9 +12,22 @@ import {
   PortfolioResponseSchema,
   PriceAlertsResponseSchema,
   WatchlistResponseSchema,
+  VulnerabilitiesResponseSchema,
+  ScenarioSimulateRequestSchema,
+  ScenarioSimulateResponseSchema,
+  ScenarioInterpretRequestSchema,
+  ScenarioInterpretResponseSchema,
+  ScenarioExplainRequestSchema,
+  ScenarioExplainResponseSchema,
+  ScenarioCreateRequestSchema,
+  SavedScenarioDetailResponseSchema,
+  SavedScenarioListResponseSchema,
+  ScenarioCompareRequestSchema,
+  ScenarioCompareResponseSchema,
   agentActionCancelPath,
   agentActionConfirmPath,
   API_ROUTES,
+  scenarioLabScenarioPath,
   type AgentActionResponse,
   type AgentChatRequest,
   type AgentChatResponse,
@@ -27,6 +40,18 @@ import {
   type PriceAlertsResponse,
   type WatchlistResponse,
   type ApiErrorResponse,
+  type ScenarioSimulateRequest,
+  type ScenarioSimulateResponse,
+  type ScenarioInterpretRequest,
+  type ScenarioInterpretResponse,
+  type ScenarioExplainRequest,
+  type ScenarioExplainResponse,
+  type ScenarioCreateRequest,
+  type SavedScenarioDetailResponse,
+  type SavedScenarioListResponse,
+  type ScenarioCompareRequest,
+  type ScenarioCompareResponse,
+  type VulnerabilitiesResponse,
 } from "@investai/contracts";
 
 /**
@@ -66,7 +91,7 @@ export interface ApiClientConfig {
 }
 
 interface RequestOptions {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   path: string;
   body?: unknown;
   responseSchema: z.ZodTypeAny;
@@ -218,6 +243,97 @@ export class ApiClient {
       path: API_ROUTES.alerts,
       responseSchema: PriceAlertsResponseSchema,
     }) as Promise<PriceAlertsResponse>;
+  }
+
+  /** GET /api/v1/scenario-lab/vulnerabilities */
+  async getScenarioVulnerabilities(): Promise<VulnerabilitiesResponse> {
+    return this.request({
+      method: "GET",
+      path: API_ROUTES.scenarioLabVulnerabilities,
+      responseSchema: VulnerabilitiesResponseSchema,
+    }) as Promise<VulnerabilitiesResponse>;
+  }
+
+  /** POST /api/v1/scenario-lab/simulate */
+  async simulateScenario(request: ScenarioSimulateRequest): Promise<ScenarioSimulateResponse> {
+    const parsedBody = ScenarioSimulateRequestSchema.parse(request);
+    return this.request({
+      method: "POST",
+      path: API_ROUTES.scenarioLabSimulate,
+      body: parsedBody,
+      responseSchema: ScenarioSimulateResponseSchema,
+    }) as Promise<ScenarioSimulateResponse>;
+  }
+
+  /** POST /api/v1/scenario-lab/interpret */
+  async interpretScenario(request: ScenarioInterpretRequest): Promise<ScenarioInterpretResponse> {
+    const parsedBody = ScenarioInterpretRequestSchema.parse(request);
+    return this.request({
+      method: "POST",
+      path: API_ROUTES.scenarioLabInterpret,
+      body: parsedBody,
+      responseSchema: ScenarioInterpretResponseSchema,
+    }) as Promise<ScenarioInterpretResponse>;
+  }
+
+  /** POST /api/v1/scenario-lab/explain */
+  async explainScenario(request: ScenarioExplainRequest): Promise<ScenarioExplainResponse> {
+    const parsedBody = ScenarioExplainRequestSchema.parse(request);
+    return this.request({
+      method: "POST",
+      path: API_ROUTES.scenarioLabExplain,
+      body: parsedBody,
+      responseSchema: ScenarioExplainResponseSchema,
+    }) as Promise<ScenarioExplainResponse>;
+  }
+
+  /** POST /api/v1/scenario-lab/scenarios */
+  async createScenario(request: ScenarioCreateRequest): Promise<SavedScenarioDetailResponse> {
+    const parsedBody = ScenarioCreateRequestSchema.parse(request);
+    return this.request({
+      method: "POST",
+      path: API_ROUTES.scenarioLabScenarios,
+      body: parsedBody,
+      responseSchema: SavedScenarioDetailResponseSchema,
+    }) as Promise<SavedScenarioDetailResponse>;
+  }
+
+  /** GET /api/v1/scenario-lab/scenarios */
+  async listScenarios(): Promise<SavedScenarioListResponse> {
+    return this.request({
+      method: "GET",
+      path: API_ROUTES.scenarioLabScenarios,
+      responseSchema: SavedScenarioListResponseSchema,
+    }) as Promise<SavedScenarioListResponse>;
+  }
+
+  /** GET /api/v1/scenario-lab/scenarios/:id */
+  async getScenario(scenarioId: string): Promise<SavedScenarioDetailResponse> {
+    return this.request({
+      method: "GET",
+      path: scenarioLabScenarioPath(scenarioId),
+      responseSchema: SavedScenarioDetailResponseSchema,
+    }) as Promise<SavedScenarioDetailResponse>;
+  }
+
+  /** DELETE /api/v1/scenario-lab/scenarios/:id */
+  async deleteScenario(scenarioId: string): Promise<{ deleted: boolean }> {
+    return this.request({
+      method: "DELETE",
+      path: scenarioLabScenarioPath(scenarioId),
+      responseSchema: z.object({ deleted: z.boolean() }),
+    }) as Promise<{ deleted: boolean }>;
+  }
+
+  /** POST /api/v1/scenario-lab/compare */
+  async compareScenarios(request: ScenarioCompareRequest): Promise<ScenarioCompareResponse> {
+    const parsedBody = ScenarioCompareRequestSchema.parse(request);
+    return this.request({
+      method: "POST",
+      path: API_ROUTES.scenarioLabCompare,
+      body: parsedBody,
+      responseSchema: ScenarioCompareResponseSchema,
+    }) as Promise<ScenarioCompareResponse>;
   }
 
   private async request(options: RequestOptions): Promise<unknown> {

@@ -427,6 +427,358 @@ export const PortfolioAutoReportSchema = z.object({
 export type PortfolioAutoReport = z.infer<typeof PortfolioAutoReportSchema>;
 
 // ---------------------------------------------------------------------------
+// Task 5: Scenario Lab («Что, если?»)
+// ---------------------------------------------------------------------------
+
+/**
+ * Scenario Lab schema version. Bumped on any breaking change of the
+ * ScenarioParameters wire shape so persisted scenarios can be detected as
+ * stale and re-validated defensively.
+ */
+export const SCENARIO_SCHEMA_VERSION = 1;
+
+export const SCENARIO_SHOCK_MIN_PERCENT = -100;
+export const SCENARIO_SHOCK_MAX_PERCENT = 100;
+
+/**
+ * Rule priority when several shocks could match one position:
+ * position > sector > asset_class. A position receives AT MOST ONE shock
+ * (the highest-priority match) — no compounding of overlapping rules.
+ */
+export const SCENARIO_TARGET_TYPES = [
+  "position",
+  "sector",
+  "asset_class",
+  "largest_position",
+] as const;
+export const ScenarioTargetTypeSchema = z.enum(SCENARIO_TARGET_TYPES);
+export type ScenarioTargetType = z.infer<typeof ScenarioTargetTypeSchema>;
+
+export const ScenarioTargetSchema = z
+  .object({
+    type: ScenarioTargetTypeSchema,
+    /** Position id for type="position" (preferred identifier). */
+    positionId: z.string().min(1).optional(),
+    /** Ticker for type="position" when positionId is unknown (e.g. from AI). */
+    ticker: z.string().min(1).optional(),
+    /** Business sector for type="sector" (exact catalog string). */
+    sector: z.string().min(1).optional(),
+    /** Asset class for type="asset_class". */
+    assetClass: AssetTypeSchema.optional(),
+  })
+  .superRefine((target, ctx) => {
+    const byType: Record<ScenarioTargetType, string | undefined> = {
+      position: target.positionId ?? target.ticker,
+      sector: target.sector,
+      asset_class: target.assetClass,
+      largest_position: "largest_position",
+    };
+    if (!byType[target.type]) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `target of type "${target.type}" requires ${
+          target.type === "position"
+            ? "positionId or ticker"
+            : target.type === "sector"
+              ? "sector"
+              : target.type === "asset_class"
+                ? "assetClass"
+                : "no extra field"
+        }`,
+      });
+    }
+  });
+export type ScenarioTarget = z.infer<typeof ScenarioTargetSchema>;
+
+export const ScenarioShockSchema = z.object({
+  target: ScenarioTargetSchema,
+  /** Signed percent change applied to matching positions. [-100..100]. */
+  shockPercent: z
+    .number()
+    .finite()
+    .min(SCENARIO_SHOCK_MIN_PERCENT, `shockPercent must be >= ${SCENARIO_SHOCK_MIN_PERCENT}`)
+    .max(SCENARIO_SHOCK_MAX_PERCENT, `shockPercent must be <= ${SCENARIO_SHOCK_MAX_PERCENT}`),
+});
+export type ScenarioShock = z.infer<typeof ScenarioShockSchema>;
+
+export const ScenarioParametersSchema = z.object({
+  /** Optional user-visible title. */
+  title: z.string().trim().min(1).max(120).optional(),
+  shocks: z.array(ScenarioShockSchema).min(1).max(10),
+  /** Original free-text the scenario came from, when applicable. */
+  sourceText: z.string().max(4000).optional(),
+  schemaVersion: z.number().int().positive().default(SCENARIO_SCHEMA_VERSION),
+});
+export type ScenarioParameters = z.infer<typeof ScenarioParametersSchema>;
+
+/** Human-readable description of one interpreted shock (for UI chips). */
+export const ScenarioInterpretationItemSchema = z.object({
+  /** Resolved target description, e.g. "SBER (Сбербанк, акции)". */
+  label: z.string(),
+  targetType: ScenarioTargetTypeSchema,
+  shockPercent: z.number(),
+});
+export type ScenarioInterpretationItem = z.infer<typeof ScenarioInterpretationItemSchema>;
+
+export const ScenarioInterpretationSchema = z.object({
+  /** "ready" — parameters are usable; "needs_clarification" — ask the user. */
+  status: z.enum(["ready", "needs_clarification"]),
+  /** Present when status="ready". */
+  parameters: ScenarioParametersSchema.optional(),
+  humanReadableItems: z.array(ScenarioInterpretationItemSchema),
+  /** Present when status="needs_clarification". */
+  clarificationQuestion: z.string().optional(),
+  /** Non-fatal notes, e.g. "unknown ticker ignored". */
+  warnings: z.array(z.string()),
+  model: z.string().optional(),
+  cached: z.boolean().optional(),
+});
+export type ScenarioInterpretation = z.infer<typeof ScenarioInterpretationSchema>;
+
+/**
+ * Public snapshot descriptor. The full position list lives server-side; the
+ * client receives the catalog entries it needs to build manual scenarios.
+ */
+export const ScenarioSnapshotPositionSchema = z.object({
+  id: z.string(),
+  ticker: z.string(),
+  name: z.string(),
+  assetType: AssetTypeSchema,
+  sector: z.string().nullable(),
+  quantity: z.number(),
+  /** Current market value of the position in minor units. */
+  valueMinor: z.number().int().safe(),
+  currency: CurrencyCodeSchema,
+});
+export type ScenarioSnapshotPosition = z.infer<typeof ScenarioSnapshotPositionSchema>;
+
+export const ScenarioSnapshotSchema = z.object({
+  /** Stable hash of the snapshot content (positions + dataMode). */
+  id: z.string().min(1),
+  dataMode: DataModeSchema,
+  isDemo: z.boolean(),
+  currency: CurrencyCodeSchema,
+  /** ISO-8601 time the snapshot was taken from the provider. */
+  asOf: z.string(),
+  positions: z.array(ScenarioSnapshotPositionSchema).max(200),
+});
+export type ScenarioSnapshot = z.infer<typeof ScenarioSnapshotSchema>;
+
+export const StrategyLimitStatusSchema = z.enum(["ok", "violated", "unavailable"]);
+export type StrategyLimitStatus = z.infer<typeof StrategyLimitStatusSchema>;
+
+export const StrategyLimitCheckSchema = z.object({
+  /** Human-readable limit name, e.g. "Доля одной компании ≤ 15%". */
+  label: z.string(),
+  limitPercent: z.number().nullable(),
+  /** Direction of the limit: at-most or at-least. */
+  direction: z.enum(["at_most", "at_least"]),
+  valueBeforePercent: z.number().nullable(),
+  valueAfterPercent: z.number().nullable(),
+  status: StrategyLimitStatusSchema,
+});
+export type StrategyLimitCheck = z.infer<typeof StrategyLimitCheckSchema>;
+
+export const StrategyComparisonSchema = z.object({
+  /** Where the limits come from (documented source of truth). */
+  source: z.string(),
+  checks: z.array(StrategyLimitCheckSchema),
+});
+export type StrategyComparison = z.infer<typeof StrategyComparisonSchema>;
+
+export const PositionSimulationResultSchema = z.object({
+  positionId: z.string(),
+  ticker: z.string(),
+  name: z.string(),
+  tickerName: z.string(),
+  sector: z.string().nullable(),
+  assetType: AssetTypeSchema,
+  valueBefore: MoneySchema,
+  appliedShockPercent: z.number().nullable(),
+  valueAfter: MoneySchema,
+  absoluteContribution: MoneySchema,
+  /** Share of the total absolute change, in percent (null when change is 0). */
+  contributionShare: z.number().nullable(),
+  allocationBefore: z.number(),
+  allocationAfter: z.number(),
+  matchedBy: z.enum(["position", "sector", "asset_class", "none"]),
+});
+export type PositionSimulationResult = z.infer<typeof PositionSimulationResultSchema>;
+
+export const SimulationResultSchema = z.object({
+  snapshotId: z.string(),
+  dataMode: DataModeSchema,
+  /** ISO-8601 time the underlying portfolio snapshot was taken. */
+  portfolioAsOf: z.string(),
+  currency: CurrencyCodeSchema,
+  baseValue: MoneySchema,
+  simulatedValue: MoneySchema,
+  absoluteChange: MoneySchema,
+  /** Percent change of the total value; null for an empty/zero portfolio. */
+  percentChange: z.number().nullable(),
+  positionResults: z.array(PositionSimulationResultSchema),
+  /** Asset-class allocation before/after the shocks. */
+  allocationBefore: z.array(AllocationItemSchema),
+  allocationAfter: z.array(AllocationItemSchema),
+  /** Sector allocation before/after the shocks (sector = null groups as "other"). */
+  sectorAllocationBefore: z.array(AllocationItemSchema),
+  sectorAllocationAfter: z.array(AllocationItemSchema),
+  unaffectedPositions: z.array(z.string()),
+  strategyComparison: StrategyComparisonSchema.nullable(),
+  warnings: z.array(z.string()),
+});
+export type SimulationResult = z.infer<typeof SimulationResultSchema>;
+
+export const ScenarioSimulateResponseSchema = z.object({
+  requestId: z.string(),
+  /** The snapshot the result was computed on (pinned for slider edits). */
+  snapshot: ScenarioSnapshotSchema,
+  result: SimulationResultSchema,
+  /** True when the result was served from the deterministic result cache. */
+  cached: z.boolean().optional(),
+  /** True when the requested snapshotId was no longer available and a fresh snapshot was taken. */
+  snapshotRefreshed: z.boolean().optional(),
+});
+export type ScenarioSimulateResponse = z.infer<typeof ScenarioSimulateResponseSchema>;
+
+export const ScenarioInterpretResponseSchema = z.object({
+  requestId: z.string(),
+  interpretation: ScenarioInterpretationSchema,
+});
+export type ScenarioInterpretResponse = z.infer<typeof ScenarioInterpretResponseSchema>;
+
+export const ScenarioInterpretRequestSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(3, "text must contain at least 3 characters")
+    .max(1000, "text must not exceed 1000 characters"),
+});
+export type ScenarioInterpretRequest = z.infer<typeof ScenarioInterpretRequestSchema>;
+
+export const ScenarioSimulateRequestSchema = z.object({
+  parameters: ScenarioParametersSchema,
+  /** Reuse a previously returned snapshot (slider edits, comparisons). */
+  snapshotId: z.string().min(1).optional(),
+});
+export type ScenarioSimulateRequest = z.infer<typeof ScenarioSimulateRequestSchema>;
+
+export const ScenarioExplainRequestSchema = z
+  .object({
+    /** Explain a saved scenario. */
+    scenarioId: z.string().uuid().optional(),
+    /** Or recompute from a pinned snapshot + parameters. */
+    snapshotId: z.string().min(1).optional(),
+    parameters: ScenarioParametersSchema.optional(),
+  })
+  .refine((v) => Boolean(v.scenarioId) || (Boolean(v.snapshotId) && Boolean(v.parameters)), {
+    message: "provide scenarioId, or snapshotId together with parameters",
+  });
+export type ScenarioExplainRequest = z.infer<typeof ScenarioExplainRequestSchema>;
+
+export const ScenarioExplanationSchema = z.object({
+  /** True when the text was produced by the deterministic fallback (no AI). */
+  fallback: z.boolean(),
+  text: z.string(),
+  model: z.string().nullable(),
+  cached: z.boolean().optional(),
+});
+export type ScenarioExplanation = z.infer<typeof ScenarioExplanationSchema>;
+
+export const ScenarioExplainResponseSchema = z.object({
+  requestId: z.string(),
+  explanation: ScenarioExplanationSchema,
+});
+export type ScenarioExplainResponse = z.infer<typeof ScenarioExplainResponseSchema>;
+
+/** One suggested vulnerability scenario built from actual concentrations. */
+export const VulnerabilityProposalSchema = z.object({
+  kind: z.enum(["largest_position", "largest_sector", "combined"]),
+  title: z.string(),
+  /** Why this proposal exists, e.g. "концентрация в SBER — 30.1% портфеля". */
+  rationale: z.string(),
+  parameters: ScenarioParametersSchema,
+  preview: SimulationResultSchema,
+});
+export type VulnerabilityProposal = z.infer<typeof VulnerabilityProposalSchema>;
+
+export const VulnerabilitiesResponseSchema = z.object({
+  requestId: z.string(),
+  snapshot: ScenarioSnapshotSchema,
+  proposals: z.array(VulnerabilityProposalSchema).max(3),
+});
+export type VulnerabilitiesResponse = z.infer<typeof VulnerabilitiesResponseSchema>;
+
+export const SavedScenarioSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  parameters: ScenarioParametersSchema,
+  sourceText: z.string().nullable(),
+  snapshotId: z.string(),
+  dataMode: DataModeSchema,
+  baseValue: MoneySchema,
+  simulatedValue: MoneySchema,
+  percentChange: z.number().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  /** True when the scenario was computed on a different snapshot than the current portfolio. */
+  staleSnapshot: z.boolean().optional(),
+});
+export type SavedScenario = z.infer<typeof SavedScenarioSchema>;
+
+export const SavedScenarioListResponseSchema = z.object({
+  requestId: z.string(),
+  items: z.array(SavedScenarioSchema),
+});
+export type SavedScenarioListResponse = z.infer<typeof SavedScenarioListResponseSchema>;
+
+export const SavedScenarioDetailResponseSchema = z.object({
+  requestId: z.string(),
+  scenario: SavedScenarioSchema,
+  /** Full snapshot stored with the scenario (reproducibility). */
+  snapshot: ScenarioSnapshotSchema,
+  /** Base result recomputed from the stored snapshot. */
+  result: SimulationResultSchema,
+});
+export type SavedScenarioDetailResponse = z.infer<typeof SavedScenarioDetailResponseSchema>;
+
+export const ScenarioCreateRequestSchema = z.object({
+  title: z.string().trim().min(1, "title must not be empty").max(120),
+  parameters: ScenarioParametersSchema,
+  sourceText: z.string().max(4000).optional(),
+  snapshotId: z.string().min(1).optional(),
+});
+export type ScenarioCreateRequest = z.infer<typeof ScenarioCreateRequestSchema>;
+
+export const ScenarioCompareRequestSchema = z.object({
+  scenarioIds: z.array(z.string().uuid()).min(2).max(3),
+});
+export type ScenarioCompareRequest = z.infer<typeof ScenarioCompareRequestSchema>;
+
+export const ScenarioCompareRowSchema = z.object({
+  scenarioId: z.string().uuid(),
+  title: z.string(),
+  baseValue: MoneySchema,
+  simulatedValue: MoneySchema,
+  absoluteChange: MoneySchema,
+  percentChange: z.number().nullable(),
+  /** Human-readable main contributor, e.g. "SBER: −20% (−41 880 ₽)". */
+  mainContributor: z.string().nullable(),
+  warnings: z.array(z.string()),
+});
+export type ScenarioCompareRow = z.infer<typeof ScenarioCompareRowSchema>;
+
+export const ScenarioCompareResponseSchema = z.object({
+  requestId: z.string(),
+  snapshotId: z.string(),
+  /** True when all compared scenarios share one snapshot (only then rows are comparable). */
+  sameSnapshot: z.boolean(),
+  rows: z.array(ScenarioCompareRowSchema),
+  message: z.string().optional(),
+});
+export type ScenarioCompareResponse = z.infer<typeof ScenarioCompareResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // API v1 route paths (single source of truth for client and server)
 // ---------------------------------------------------------------------------
 
@@ -441,6 +793,13 @@ export const API_ROUTES = {
   watchlist: "/api/v1/watchlist",
   notes: "/api/v1/notes",
   alerts: "/api/v1/alerts",
+  scenarioLabInterpret: "/api/v1/scenario-lab/interpret",
+  scenarioLabSimulate: "/api/v1/scenario-lab/simulate",
+  scenarioLabExplain: "/api/v1/scenario-lab/explain",
+  scenarioLabVulnerabilities: "/api/v1/scenario-lab/vulnerabilities",
+  scenarioLabScenarios: "/api/v1/scenario-lab/scenarios",
+  scenarioLabScenario: "/api/v1/scenario-lab/scenarios/:id",
+  scenarioLabCompare: "/api/v1/scenario-lab/compare",
 } as const;
 
 /** Builds the confirm endpoint path for a pending action id. */
@@ -451,4 +810,9 @@ export function agentActionConfirmPath(actionId: string): string {
 /** Builds the cancel endpoint path for a pending action id. */
 export function agentActionCancelPath(actionId: string): string {
   return `/api/v1/agent/actions/${encodeURIComponent(actionId)}/cancel`;
+}
+
+/** Builds the single-scenario endpoint path for an id. */
+export function scenarioLabScenarioPath(scenarioId: string): string {
+  return `/api/v1/scenario-lab/scenarios/${encodeURIComponent(scenarioId)}`;
 }

@@ -110,7 +110,7 @@ export class AgentService {
   private async chatInner(
     message: string,
     sessionId: string | undefined,
-    userKey: string,
+    _userKey: string,
   ): Promise<AgentChatResponse> {
     if (!this.llm.configured) {
       throw new ApiException(

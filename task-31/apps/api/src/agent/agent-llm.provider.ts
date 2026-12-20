@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "../config/config.service";
-import { GatewayChatClient, GatewayError, type GatewayChatMessage, type GatewayToolSpec } from "../gateway/gateway-chat.client";
+import { GatewayChatClient, GatewayError, type GatewayChatMessage } from "../gateway/gateway-chat.client";
 import type { AiUsage } from "@investai/contracts";
 
 export type AgentChatRole = "system" | "user" | "assistant" | "tool";

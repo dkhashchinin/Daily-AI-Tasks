@@ -17,6 +17,8 @@ export const caches = {
   embeddings: new LruTtlCache("embeddings", 200),
   portfolio: new LruTtlCache("portfolio", 10),
   quote: new LruTtlCache("quote", 50),
+  /** Task 5: scenario snapshots, simulated results, interpretations, explanations. */
+  scenario: new LruTtlCache("scenario", 50),
 };
 
 /** Singleflight coalescer shared by analysis and agent paths. */

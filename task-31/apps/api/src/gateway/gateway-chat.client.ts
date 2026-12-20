@@ -8,7 +8,7 @@ import type { AiUsage } from "@investai/contracts";
 import { BoundedQueue, QueueOverflowError, QueueTimeoutError } from "./ai-queue";
 import { BreakerOpenError, CircuitBreaker } from "./circuit-breaker";
 import { BudgetService } from "./budget.service";
-import { computeBackoffMs, isRetryableFailure, parseRetryAfterHeader, pastDeadline } from "./retry";
+import { computeBackoffMs, parseRetryAfterHeader, pastDeadline } from "./retry";
 
 export interface GatewayChatMessage {
   role: "system" | "user" | "assistant" | "tool";

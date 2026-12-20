@@ -5,6 +5,7 @@ import { BudgetService } from "../gateway/budget.service";
 import { GatewayChatClient } from "../gateway/gateway-chat.client";
 import { ConfigService } from "../config/config.service";
 import { MetricsService } from "../telemetry/metrics.service";
+import { PrismaService } from "../prisma/prisma.service";
 import { MonitoringService, parseWindow } from "./monitoring.service";
 
 interface BaselineFile {
@@ -30,6 +31,7 @@ export class MonitoringOptimizationService {
     private readonly config: ConfigService,
     private readonly metrics: MetricsService,
     private readonly monitoring: MonitoringService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** Per-cache stats + coalescing counters (task 4 §4). */
@@ -82,6 +84,55 @@ export class MonitoringOptimizationService {
         depth: await this.metrics.readMetric("ai_queue_depth"),
         running: await this.metrics.readMetric("ai_queue_running"),
       },
+    };
+  }
+
+  /**
+   * Task 5: Scenario Lab stats — Prometheus counters + DB state. The
+   * scenario_* counters are process-local; AiRequest rows (callType
+   * scenario_*) and SavedScenario are durable.
+   */
+  async scenarioLab() {
+    let db: Record<string, unknown> = { available: false };
+    try {
+      if (this.prisma.databaseConfigured) {
+        const [savedTotal, byDataMode, aiRequests] = await Promise.all([
+          this.prisma.savedScenario.count(),
+          this.prisma.savedScenario.groupBy({ by: ["dataMode"], _count: true }),
+          this.prisma.aiRequest.groupBy({
+            by: ["callType", "status"],
+            where: { callType: { in: ["scenario_interpret", "scenario_explain"] } },
+            _count: true,
+          }),
+        ]);
+        db = {
+          available: true,
+          savedScenarios: savedTotal,
+          savedByDataMode: byDataMode.map((g) => ({ dataMode: g.dataMode, count: g._count })),
+          aiRequestsByCallTypeAndStatus: aiRequests.map((g) => ({
+            callType: g.callType,
+            status: g.status,
+            count: g._count,
+          })),
+        };
+      }
+    } catch {
+      db = { available: false };
+    }
+
+    return {
+      simulations: await this.metrics.readMetric("scenario_simulations_total"),
+      simulationDuration: await this.metrics.readMetric("scenario_simulation_duration_seconds"),
+      interpretations: await this.metrics.readMetric("scenario_interpretations_total"),
+      explanations: await this.metrics.readMetric("scenario_explanations_total"),
+      errors: await this.metrics.readMetric("scenario_errors_total"),
+      saved: await this.metrics.readMetric("scenario_saved_total"),
+      scenarioCache: (() => {
+        const s = caches.scenario.stats();
+        const total = s.hits + s.misses;
+        return { ...s, hitRate: total > 0 ? Number((s.hits / total).toFixed(3)) : 0 };
+      })(),
+      db,
     };
   }
 

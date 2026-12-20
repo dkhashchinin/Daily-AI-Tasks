@@ -7,7 +7,7 @@ import {
   collectDefaultMetrics,
 } from "prom-client";
 
-export type CallType = "agent" | "analysis" | "embedding" | "observer";
+export type CallType = "agent" | "analysis" | "embedding" | "observer" | "scenario_interpret" | "scenario_explain";
 export type CallStatus = "success" | "error";
 
 type ModelLabels = "model" | "callType" | "status";
@@ -42,6 +42,14 @@ export class MetricsService {
 
   readonly ragSearchesTotal: Counter<"status">;
   readonly ragSearchDurationSeconds: Histogram<string>;
+
+  // --- Task 5: Scenario Lab -------------------------------------------------
+  readonly scenarioSimulationsTotal: Counter<"status" | "dataMode" | "targetType">;
+  readonly scenarioSimulationDuration: Histogram<"dataMode">;
+  readonly scenarioInterpretationsTotal: Counter<"status" | "source">;
+  readonly scenarioExplanationsTotal: Counter<"status" | "source">;
+  readonly scenarioErrorsTotal: Counter<"source">;
+  readonly scenarioSavedTotal: Counter<"status">;
 
   /** 1 when the last SELECT 1 probe succeeded (feeds the PostgresDown alert). */
   readonly dbUp: Gauge<"service">;
@@ -147,6 +155,43 @@ export class MetricsService {
       name: "rag_search_duration_seconds",
       help: "Vector search duration (embedding + SQL) in seconds.",
       buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+      registers: [this.registry],
+    });
+
+    this.scenarioSimulationsTotal = new Counter({
+      name: "scenario_simulations_total",
+      help: "Deterministic scenario simulations by status, dataMode and dominant target type.",
+      labelNames: ["status", "dataMode", "targetType"],
+      registers: [this.registry],
+    });
+    this.scenarioSimulationDuration = new Histogram({
+      name: "scenario_simulation_duration_seconds",
+      help: "Scenario simulation (backend compute, no AI) duration in seconds.",
+      buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1],
+      registers: [this.registry],
+    });
+    this.scenarioInterpretationsTotal = new Counter({
+      name: "scenario_interpretations_total",
+      help: "AI scenario text interpretations by outcome (ready, needs_clarification, error, cached) and source.",
+      labelNames: ["status", "source"],
+      registers: [this.registry],
+    });
+    this.scenarioExplanationsTotal = new Counter({
+      name: "scenario_explanations_total",
+      help: "AI scenario explanations by outcome (success, fallback, cached) and source.",
+      labelNames: ["status", "source"],
+      registers: [this.registry],
+    });
+    this.scenarioErrorsTotal = new Counter({
+      name: "scenario_errors_total",
+      help: "Scenario Lab request errors by coarse kind and client source.",
+      labelNames: ["source"],
+      registers: [this.registry],
+    });
+    this.scenarioSavedTotal = new Counter({
+      name: "scenario_saved_total",
+      help: "Saved scenario mutations by status (created, deleted, not_found).",
+      labelNames: ["status"],
       registers: [this.registry],
     });
 
@@ -408,5 +453,32 @@ export class MetricsService {
         mode === "RESTRICTED" ? 3 : mode === "ECONOMY" ? 2 : mode === "WARNING" ? 1 : 0,
       );
     });
+  }
+
+  // --- Task 5: Scenario Lab helpers ----------------------------------------
+
+  observeSimulation(status: "success" | "error", dataMode: string, targetType: string, durationMs: number): void {
+    this.safe(() => {
+      this.scenarioSimulationsTotal.labels(status, dataMode, targetType).inc();
+      if (status === "success") {
+        this.scenarioSimulationDuration.labels(dataMode).observe(durationMs / 1000);
+      }
+    });
+  }
+
+  observeInterpretation(status: string, source: string): void {
+    this.safe(() => this.scenarioInterpretationsTotal.labels(status, source).inc());
+  }
+
+  observeExplanation(status: string, source: string): void {
+    this.safe(() => this.scenarioExplanationsTotal.labels(status, source).inc());
+  }
+
+  observeScenarioError(source: string): void {
+    this.safe(() => this.scenarioErrorsTotal.labels(source).inc());
+  }
+
+  observeScenarioSaved(status: "created" | "deleted" | "not_found"): void {
+    this.safe(() => this.scenarioSavedTotal.labels(status).inc());
   }
 }

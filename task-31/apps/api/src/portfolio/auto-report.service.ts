@@ -56,6 +56,7 @@ export class PortfolioAutoReportService {
           }
         : null,
       assetAllocation: p.summary.assetAllocation.map((a) => ({
+        key: a.key,
         label: a.label,
         weightPercent: a.weightPercent,
         value: money(a.value),

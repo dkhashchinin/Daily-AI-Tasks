@@ -119,6 +119,12 @@ export class MonitoringController {
     return this.optimization.budgetStatus();
   }
 
+  /** Task 5: Scenario Lab stats (counters + DB aggregates). */
+  @Get("scenario-lab")
+  scenarioLab() {
+    return this.optimization.scenarioLab();
+  }
+
   @Get("reliability-stats")
   reliabilityStats() {
     return this.optimization.reliabilityStats();

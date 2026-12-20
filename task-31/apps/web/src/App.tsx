@@ -6,6 +6,7 @@ import { Header } from "./components/Header";
 import { SummaryCards } from "./components/SummaryCards";
 import { AllocationSection } from "./components/AllocationSection";
 import { PositionsTable } from "./components/PositionsTable";
+import { ScenarioLabPanel } from "./components/ScenarioLabPanel";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 import { ChatPanel } from "./components/ChatPanel";
 import { UserLists } from "./components/UserLists";
@@ -60,6 +61,7 @@ export default function App() {
             sectorAllocation={loadState.data.summary.sectorAllocation}
           />
           <PositionsTable data={loadState.data} />
+          <ScenarioLabPanel />
           <ChatPanel onActionResolved={() => setListsKey((k) => k + 1)} />
           <UserLists refreshKey={listsKey} />
           <AnalysisPanel />

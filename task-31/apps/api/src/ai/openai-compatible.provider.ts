@@ -3,7 +3,6 @@ import { ConfigService } from "../config/config.service";
 import { AiError, type AiAnalysisInput, type AiCompletion, type AiProvider } from "./ai.types";
 import { PORTFOLIO_ANALYST_SYSTEM_PROMPT } from "./prompts";
 import { GatewayChatClient, GatewayError, type GatewayChatMessage } from "../gateway/gateway-chat.client";
-import type { AiUsage } from "@investai/contracts";
 
 /**
  * Analysis provider (task 1 endpoint). Task 4: raw HTTP is delegated to the

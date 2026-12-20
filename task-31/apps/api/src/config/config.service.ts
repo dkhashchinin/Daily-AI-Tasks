@@ -31,6 +31,8 @@ export const EnvSchema = z.object({
   KNOWLEDGE_TOP_K: z.coerce.number().int().positive().default(5),
   /** Pending mutating action lifetime. */
   PENDING_ACTION_TTL_MS: z.coerce.number().int().positive().default(300_000),
+  /** Task 5: directory with the knowledge-base documents (strategy source). */
+  KB_DOCS_DIR: z.string().default("docs/knowledge-base"),
   DATABASE_URL: z.string().default(""),
   BROKER_MODE: z.enum(["mock", "sandbox", "live"]).default("mock"),
   T_INVEST_TOKEN: z.string().default(""),
@@ -62,6 +64,9 @@ export const EnvSchema = z.object({
   /** FALLBACK route model (must support tool calling when used for agent).
    * Empty disables fallback. */
   AI_FALLBACK_MODEL: z.string().default(""),
+  /** Task 5: dedicated model for Scenario Lab interpret/explain calls.
+   * Empty falls back to the router (standard/economy by budget mode). */
+  AI_SCENARIO_MODEL: z.string().default(""),
 
   /** Per-user request limits (sliding windows, in-memory). */
   AI_USER_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(10),
@@ -99,6 +104,8 @@ export const EnvSchema = z.object({
   AI_CACHE_AGENT_TTL_MS: z.coerce.number().int().positive().default(600_000),
   AI_CACHE_RAG_TTL_MS: z.coerce.number().int().positive().default(600_000),
   AI_CACHE_EMBEDDINGS_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
+  /** Task 5: interpret/explain result + snapshot cache TTL (ms). */
+  AI_CACHE_SCENARIO_TTL_MS: z.coerce.number().int().positive().default(600_000),
   AI_CACHE_MAX_ENTRIES: z.coerce.number().int().positive().default(200),
 
   /** Daily AI spend budget in RUB. 0 disables the budget guard entirely. */

@@ -245,6 +245,21 @@ function buildTools(api: InternalApiClient): ToolDefinition[] {
       },
       run: (args) => api.get("compare-baseline", { hours: args.hours ?? "24" }),
     },
+
+    // --- Task 5: Scenario Lab ---------------------------------------------
+
+    {
+      spec: {
+        type: "function",
+        function: {
+          name: "get_scenario_lab_stats",
+          description:
+            "Статистика Лаборатории сценариев (task 5): симуляции/интерпретации/объяснения (Prometheus), ошибки, сохранённые сценарии (БД), состояние кэша сценариев.",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      run: () => api.get("scenario-lab"),
+    },
   ];
 }
 

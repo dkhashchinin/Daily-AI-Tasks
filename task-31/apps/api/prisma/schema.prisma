@@ -28,6 +28,7 @@ model User {
   priceAlerts  PriceAlert[]
   chatSessions ChatSession[]
   pendingActions PendingAction[]
+  savedScenarios SavedScenario[]
 }
 
 model WatchlistItem {
@@ -330,4 +331,38 @@ model AiBudgetDay {
   updatedAt   DateTime @updatedAt
 
   @@index([day])
+}
+
+// ---------------------------------------------------------------------------
+// Task 5: Scenario Lab — saved «Что, если?» scenarios.
+// ---------------------------------------------------------------------------
+
+/// A user-saved scenario. `snapshotJson` keeps the FULL portfolio snapshot the
+/// scenario was computed on so the exact result remains reproducible after
+/// restarts and portfolio changes; `staleSnapshot` in the API marks scenarios
+/// whose snapshot no longer matches the current portfolio.
+model SavedScenario {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  /// ScenarioParameters as JSON string (schemaVersion included).
+  parametersJson String   @db.Text
+  /// Original free text the scenario was interpreted from; null for manual.
+  sourceText     String?  @db.Text
+  /// Stable content hash of the snapshot (ScenarioSnapshot.id).
+  snapshotId     String
+  /// Full ScenarioSnapshot as JSON string (positions + values).
+  snapshotJson   String   @db.Text
+  /// mock | sandbox | live
+  dataMode       String
+  /// Denormalized result headline values in minor units (list view).
+  baseValueMinor      Int
+  simulatedValueMinor Int
+  /// Percent change of the simulated total; null when base is 0.
+  percentChange  Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId, updatedAt])
 }
