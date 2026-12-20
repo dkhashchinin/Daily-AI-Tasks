@@ -199,6 +199,12 @@ function ShockCard({
   const positions = useMemo(() => options.filter((o) => o.kind === "position"), [options]);
   const sectors = useMemo(() => options.filter((o) => o.kind === "sector"), [options]);
 
+  useEffect(() => {
+    if (targetType === "sector" && sectors.length === 0) {
+      onChange({ target: { type: "largest_position" }, shockPercent: shock.shockPercent });
+    }
+  }, [targetType, sectors.length, shock.shockPercent, onChange]);
+
   const currentTargetValue =
     targetType === "position"
       ? shock.target.positionId ?? shock.target.ticker ?? ""
@@ -241,9 +247,11 @@ function ShockCard({
     <View style={styles.shockCard}>
       <View style={styles.shockHeader}>
         <View style={styles.chipRow}>
-          {(Object.keys(TARGET_TYPE_LABELS) as ScenarioTargetType[]).map((t) => (
-            <Chip key={t} label={TARGET_TYPE_LABELS[t]} active={t === targetType} onPress={() => pickType(t)} />
-          ))}
+          {(Object.keys(TARGET_TYPE_LABELS) as ScenarioTargetType[])
+            .filter((t) => t !== "sector" || sectors.length > 0)
+            .map((t) => (
+              <Chip key={t} label={TARGET_TYPE_LABELS[t]} active={t === targetType} onPress={() => pickType(t)} />
+            ))}
         </View>
         <Pressable style={styles.removeButton} onPress={onRemove}>
           <Text style={styles.removeButtonText}>Убрать</Text>

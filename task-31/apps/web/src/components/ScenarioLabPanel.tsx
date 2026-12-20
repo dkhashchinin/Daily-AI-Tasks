@@ -88,6 +88,12 @@ function ShockRow({
   const targetType = shock.target.type;
   const positions = options.filter((o): o is Extract<TargetOption, { kind: "position" }> => o.kind === "position");
   const sectors = options.filter((o): o is Extract<TargetOption, { kind: "sector" }> => o.kind === "sector");
+
+  useEffect(() => {
+    if (targetType === "sector" && sectors.length === 0) {
+      onChange({ target: { type: "largest_position" }, shockPercent: shock.shockPercent });
+    }
+  }, [targetType, sectors.length, shock.shockPercent, onChange]);
   const targetValue =
     targetType === "position"
       ? (shock.target.positionId ?? "")
@@ -133,11 +139,13 @@ function ShockRow({
             onChange({ target: fallback, shockPercent: shock.shockPercent });
           }}
         >
-          {(Object.keys(TARGET_TYPE_LABELS) as ScenarioTargetType[]).map((t) => (
-            <option key={t} value={t}>
-              {TARGET_TYPE_LABELS[t]}
-            </option>
-          ))}
+          {(Object.keys(TARGET_TYPE_LABELS) as ScenarioTargetType[])
+            .filter((t) => t !== "sector" || sectors.length > 0)
+            .map((t) => (
+              <option key={t} value={t}>
+                {TARGET_TYPE_LABELS[t]}
+              </option>
+            ))}
         </select>
         {targetType !== "largest_position" && (
           <select
@@ -153,10 +161,14 @@ function ShockRow({
                 </option>
               ))}
             {targetType === "sector" &&
-              sectors.map((s) => (
-                <option key={s.sector} value={s.sector}>
-                  {s.sector}
-                </option>
+              (sectors.length > 0 ? (
+                sectors.map((s) => (
+                  <option key={s.sector} value={s.sector}>
+                    {s.sector}
+                  </option>
+                ))
+              ) : (
+                <option value="">В портфеле нет данных об отраслях</option>
               ))}
             {targetType === "asset_class" &&
               ASSET_TYPES.map((a) => (
