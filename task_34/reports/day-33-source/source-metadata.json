@@ -1,0 +1,62 @@
+{
+  "title": "InvestAI Day 33 (task 3) baseline source snapshot",
+  "createdAt": "2026-12-20T00:00:00.000Z",
+  "purpose": [
+    "Immutable copy of the 'before optimization' measurements produced by task 3 (Day 33).",
+    "These files are the reference state for the task 4 cost/reliability comparison.",
+    "The values in this directory MUST NOT be regenerated or overwritten."
+  ],
+  "measurementPeriod": {
+    "generatedAt": "2026-12-19T18:10:58.791Z",
+    "firstRequestStartedAt": "2026-12-19T18:07:35.956Z",
+    "lastRequestStartedAt": "2026-12-19T18:10:48.431Z",
+    "note": "Single continuous run on 2026-12-19 evening (Europe/Moscow ≈ 21:07-21:10)."
+  },
+  "appVersion": {
+    "commitHint": "task-31: baseline reports from VPS run, trace cost fix in script (dc3a998..ffaaecf window)",
+    "note": "The baseline was produced by scripts/run-baseline.mjs against the deployed VPS stack of task 3; the exact SHA is recorded on the VPS in /var/lib/investai-deploy.sha. Commit ffaaecf ('task-33 done') is the last task-3 commit in this repository."
+  },
+  "modelsUsed": {
+    "agent": "gpt-4.1-mini (AI_AGENT_MODEL, OpenAI-compatible provider AITUNNEL)",
+    "embeddings": "text-embedding-3-small (AI_EMBEDDINGS_MODEL)",
+    "analysis": "not exercised by this baseline (scenarios all use /agent/chat)",
+    "tariffs": "infra/pricing.json: gpt-4.1-mini 36.8 input / 147.2 output / 9.2 cached RUB per 1M; embeddings 1.84 RUB per 1M"
+  },
+  "portfolioMode": "mock (BROKER_MODE=mock, demo portfolio)",
+  "requestCount": {
+    "totalRequests": 20,
+    "scenarios": 10,
+    "runsPerScenario": 2,
+    "errors": 0
+  },
+  "trafficScope": {
+    "source": "baseline (x-request-source: baseline header; recorded in AiRequest.source)",
+    "includes": ["user-style agent chat traffic (baseline scripts)"],
+    "excludes": ["Observer model calls", "embeddings-only traffic", "analysis endpoint traffic"]
+  },
+  "costSources": {
+    "primary": "Internal Monitoring API GET /internal/monitoring/request-trace per request (AiModelCall rows with frozen tariffs)",
+    "tariffSource": "infra/pricing.json (OpenAI price list converted at 92 RUB/USD, 2026-12-19)"
+  },
+  "sampleLimitations": [
+    "Only 2 runs per scenario: per-scenario p95 is computed over 2 points and is NOT statistically robust; p99 was never claimed.",
+    "Sequential runs (7s pacing) — no parallel-load measurement in the baseline.",
+    "Cache-free by construction: task 3 had no response cache, so each run was a fresh AI call.",
+    "Observer/embedding spend is not part of these 20 requests."
+  ],
+  "files": {
+    "baseline.json": "Full summary + per-row trace (latency, costRub, modelCalls, toolCalls, requestId).",
+    "baseline.csv": "Same rows in CSV.",
+    "baseline.md": "Human-readable summary.",
+    "scenarios.json": "The 10 fixed scenario prompts (copy of the runner's SCENARIOS list)."
+  },
+  "headlines": {
+    "p50LatencyMs": 3298,
+    "p95LatencyMs": 6009,
+    "avgLatencyMs": 3630,
+    "avgCostPerRequestRub": 0.2313,
+    "extrapolatedCostPer100RequestsRub": 23.13,
+    "avgModelCallsPerRequest": 1.9,
+    "avgToolCallsPerRequest": 0.9
+  }
+}

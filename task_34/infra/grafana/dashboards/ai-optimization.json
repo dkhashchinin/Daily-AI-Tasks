@@ -1,0 +1,152 @@
+{
+  "uid": "investai-ai-optimization",
+  "title": "InvestAI AI Optimization (Task 4)",
+  "tags": ["investai"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Маршрутизация запросов за 24ч (direct/cache/economy/standard/fallback)",
+      "type": "piechart",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_route_requests_total[24h])) by (route)", "legendFormat": "{{route}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 2,
+      "title": "Cache hit rate за 24ч, % (по типам кэша)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        {
+          "expr": "100 * sum(increase(ai_cache_hits_total[1h])) by (kind) / clamp_min(sum(increase(ai_cache_hits_total[1h])) by (kind) + sum(increase(ai_cache_misses_total[1h])) by (kind), 0.001)",
+          "legendFormat": "{{kind}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "title": "Singleflight: coalesced-запросы за 24ч",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_coalesced_requests_total[24h]))", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 4,
+      "title": "Латентность ИИ-вызовов p50/p95 (по типу вызова)",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(ai_latency_seconds_bucket[5m])) by (le, callType))",
+          "legendFormat": "p50 {{callType}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(ai_latency_seconds_bucket[5m])) by (le, callType))",
+          "legendFormat": "p95 {{callType}}",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "title": "Очередь шлюза: активные вызовы и глубина",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(ai_queue_running)", "legendFormat": "running", "refId": "A" },
+        { "expr": "sum(ai_queue_depth)", "legendFormat": "depth", "refId": "B" },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(ai_queue_wait_seconds_bucket[5m])) by (le))",
+          "legendFormat": "wait p95",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 6,
+      "title": "Ретраи / таймауты / фолбэки за 24ч",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_retries_total[24h]))", "legendFormat": "retries", "refId": "A" },
+        { "expr": "sum(increase(ai_timeouts_total[24h]))", "legendFormat": "timeouts", "refId": "B" },
+        { "expr": "sum(increase(ai_fallback_total[24h]))", "legendFormat": "fallbacks", "refId": "C" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 7,
+      "title": "Отказы per-user лимитов за 24ч (по окнам)",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_user_limit_rejections_total[24h])) by (scope)", "legendFormat": "{{scope}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 8,
+      "title": "Отказы бюджета за 24ч (по причине)",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(increase(ai_budget_rejections_total[24h])) by (reason)", "legendFormat": "{{reason}}", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 9,
+      "title": "Дневной бюджет, ₽ (потрачено / зарезервировано / остаток)",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "sum(ai_budget_rub{kind=\"spent\"})", "legendFormat": "spent", "refId": "A" },
+        { "expr": "sum(ai_budget_rub{kind=\"reserved\"})", "legendFormat": "reserved", "refId": "B" },
+        { "expr": "sum(ai_budget_rub{kind=\"remaining\"})", "legendFormat": "remaining", "refId": "C" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "currencyRUB", "decimals": 2 }, "overrides": [] }
+    },
+    {
+      "id": 10,
+      "title": "Состояние circuit breaker по моделям (0 closed / 1 half_open / 2 open)",
+      "type": "state-timeline",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "investai-prometheus" },
+      "targets": [
+        { "expr": "ai_circuit_breaker_state", "legendFormat": "{{model}}", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "closed", "color": "green" }, "1": { "text": "half_open", "color": "yellow" }, "2": { "text": "open", "color": "red" } } }
+          ]
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

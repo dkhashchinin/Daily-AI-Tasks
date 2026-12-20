@@ -1,0 +1,36 @@
+# InvestAI Prometheus (task 3). Scaled for a 2 CPU / 2 GB RAM VPS:
+# 30s scrape interval, 7d retention, 2GB TSDB limit (set in docker-compose).
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+  scrape_timeout: 10s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # The NestJS API exposes Prometheus exposition at /api/v1/metrics.
+  - job_name: investai-api
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ["api:3000"]
+
+  # Host-level CPU/memory/disk metrics from Node Exporter (host network).
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # The observer itself (summary delivery, alert forwarding).
+  - job_name: observer
+    static_configs:
+      - targets: ["observer:9101"]
+
+  # Self-monitoring.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

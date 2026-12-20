@@ -1,0 +1,57 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+dist/
+build/
+out/
+.next/
+.nitro/
+.cache/
+.turbo/
+
+# env & secrets
+.env
+.env.local
+.env.*.local
+apps/*/.env
+apps/*/.env.local
+
+# logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# mobile / expo
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+apps/mobile/.expo/
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/eas-credentials/
+apps/mobile/*.apk
+apps/mobile/*.aab
+
+# coverage
+coverage/
+
+# editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# docker
+infra/docker/*.env
+# CA bundles are generated on the target host (scripts/bootstrap-vps.sh), not committed
+infra/certs/
+
+# APK artifacts
+*.apk

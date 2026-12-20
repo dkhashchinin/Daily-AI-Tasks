@@ -1,0 +1,294 @@
+# Shared log rotation anchor: json-file with size caps keeps /var/lib/docker
+# from eating the small NVMe disk on the VPS (task 3 requirement).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    # NOTE: default credentials are acceptable for this demo because the port
+    # is NOT published to the host — the database is reachable only inside the
+    # compose network. Override POSTGRES_PASSWORD in .env for real deployments.
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-investai}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-investai_pg_pass}
+      - POSTGRES_DB=${POSTGRES_DB:-investai}
+    # Task 3: Postgres tuning for a 2 GB RAM VPS.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=20
+      - -c
+      - effective_cache_size=384MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-investai} -d $${POSTGRES_DB:-investai}"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - PORT=3000
+      - PUBLIC_WEB_URL=${PUBLIC_WEB_URL:-}
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-}
+      # Assistant agent (tool calling) + RAG embeddings.
+      - AI_AGENT_MODEL=${AI_AGENT_MODEL:-gpt-4.1-mini}
+      - AI_EMBEDDINGS_MODEL=${AI_EMBEDDINGS_MODEL:-text-embedding-3-small}
+      - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
+      - AGENT_MAX_ITERATIONS=${AGENT_MAX_ITERATIONS:-5}
+      - AGENT_TIMEOUT_MS=${AGENT_TIMEOUT_MS:-60000}
+      - PENDING_ACTION_TTL_MS=${PENDING_ACTION_TTL_MS:-300000}
+      - KNOWLEDGE_RELEVANCE_THRESHOLD=${KNOWLEDGE_RELEVANCE_THRESHOLD:-0.3}
+      - KNOWLEDGE_TOP_K=${KNOWLEDGE_TOP_K:-5}
+      - AI_TIMEOUT_MS=${AI_TIMEOUT_MS:-45000}
+      - AI_MAX_OUTPUT_TOKENS=${AI_MAX_OUTPUT_TOKENS:-2000}
+      # Task 4: AI Gateway — routing, budgets, limits, queue, breaker, cache.
+      - AI_ECONOMY_MODEL=${AI_ECONOMY_MODEL:-}
+      - AI_FALLBACK_MODEL=${AI_FALLBACK_MODEL:-}
+      - AI_DIRECT_ENABLED=${AI_DIRECT_ENABLED:-true}
+      - AI_SIMPLE_TIMEOUT_MS=${AI_SIMPLE_TIMEOUT_MS:-20000}
+      - AI_COMPLEX_TIMEOUT_MS=${AI_COMPLEX_TIMEOUT_MS:-60000}
+      - AI_EMBEDDINGS_TIMEOUT_MS=${AI_EMBEDDINGS_TIMEOUT_MS:-15000}
+      - AI_MAX_RETRIES=${AI_MAX_RETRIES:-2}
+      - AI_MAX_CONCURRENT_CALLS=${AI_MAX_CONCURRENT_CALLS:-3}
+      - AI_MAX_QUEUE_SIZE=${AI_MAX_QUEUE_SIZE:-20}
+      - AI_QUEUE_WAIT_TIMEOUT_MS=${AI_QUEUE_WAIT_TIMEOUT_MS:-10000}
+      - AI_BREAKER_FAILURE_THRESHOLD=${AI_BREAKER_FAILURE_THRESHOLD:-4}
+      - AI_BREAKER_OPEN_MS=${AI_BREAKER_OPEN_MS:-60000}
+      - AI_BREAKER_HALF_OPEN_PROBES=${AI_BREAKER_HALF_OPEN_PROBES:-1}
+      - AI_USER_REQUESTS_PER_MINUTE=${AI_USER_REQUESTS_PER_MINUTE:-10}
+      - AI_USER_REQUESTS_PER_HOUR=${AI_USER_REQUESTS_PER_HOUR:-60}
+      - AI_USER_REQUESTS_PER_DAY=${AI_USER_REQUESTS_PER_DAY:-500}
+      - AI_USER_MAX_CONCURRENT=${AI_USER_MAX_CONCURRENT:-2}
+      - AI_DAILY_BUDGET_RUB=${AI_DAILY_BUDGET_RUB:-0}
+      - AI_BUDGET_TIMEZONE=${AI_BUDGET_TIMEZONE:-Europe/Moscow}
+      - AI_BUDGET_WARNING_PERCENT=${AI_BUDGET_WARNING_PERCENT:-60}
+      - AI_BUDGET_ECONOMY_PERCENT=${AI_BUDGET_ECONOMY_PERCENT:-80}
+      - AI_BUDGET_UNKNOWN_CALL_COST_RUB=${AI_BUDGET_UNKNOWN_CALL_COST_RUB:-0}
+      - AI_CACHE_MAX_ENTRIES=${AI_CACHE_MAX_ENTRIES:-200}
+      - AI_CACHE_AGENT_TTL_MS=${AI_CACHE_AGENT_TTL_MS:-600000}
+      - AI_CACHE_ANALYSIS_TTL_MS=${AI_CACHE_ANALYSIS_TTL_MS:-900000}
+      - AI_CACHE_PORTFOLIO_TTL_MS=${AI_CACHE_PORTFOLIO_TTL_MS:-60000}
+      - AI_CACHE_RAG_TTL_MS=${AI_CACHE_RAG_TTL_MS:-1800000}
+      - AI_CACHE_EMBEDDINGS_TTL_MS=${AI_CACHE_EMBEDDINGS_TTL_MS:-604800000}
+      - AI_CACHE_QUOTE_TTL_MS=${AI_CACHE_QUOTE_TTL_MS:-60000}
+      - PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT=${PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT:-30}
+      - BASELINE_REPORT_FILE=${BASELINE_REPORT_FILE:-/app/reports/day-33-source/baseline.json}
+      - BROKER_MODE=${BROKER_MODE:-mock}
+      - T_INVEST_TOKEN=${T_INVEST_TOKEN:-}
+      - T_INVEST_API_BASE_URL=${T_INVEST_API_BASE_URL:-https://api-invest.tinkoff.ru/open-api}
+      - AI_RATE_LIMIT_MAX=${AI_RATE_LIMIT_MAX:-10}
+      - AI_RATE_LIMIT_WINDOW_MS=${AI_RATE_LIMIT_WINDOW_MS:-60000}
+      # Task 2 storage. Defaults keep the stack self-contained on the VPS
+      # (no .env changes required); the port is not published to the host.
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-investai}:${POSTGRES_PASSWORD:-investai_pg_pass}@db:5432/${POSTGRES_DB:-investai}
+      # Task 3: AI model pricing file for cost telemetry (seeded at startup).
+      - AI_PRICING_FILE=${AI_PRICING_FILE:-/app/infra/pricing.json}
+      # Task 3 section 4: Internal Monitoring API auth + section 7 failure mode.
+      - MONITORING_API_SECRET=${MONITORING_API_SECRET:-}
+      - MONITORING_PROM_URL=http://prometheus:9090
+      - AI_TEST_FAILURE_MODE=${AI_TEST_FAILURE_MODE:-off}
+      # Trust the Russian national CA (used by T-Invest API) inside Node.
+      # scripts/bootstrap-vps.sh downloads it into infra/certs/ on the host;
+      # set RU_CA_BUNDLE=false in .env to disable.
+      - NODE_EXTRA_CA_CERTS=${RU_CA_BUNDLE:-/ru-ca/russian-ca.crt}
+    volumes:
+      - ./infra/certs/russian-ca.crt:/ru-ca/russian-ca.crt:ro
+      - ./infra/pricing.json:/app/infra/pricing.json:ro
+      # Task 4: baseline/optimized/reliability reports mounted read-only so the
+      # compare-baseline endpoint can read the Day-33 baseline from the VPS.
+      - ./reports:/app/reports:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:3000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+
+  caddy:
+    build:
+      context: ./infra/caddy
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # "DOMAIN: :80" => plain HTTP. Set DOMAIN=example.com (in .env) for automatic HTTPS.
+      - DOMAIN=${DOMAIN:-:80}
+      - ACME_EMAIL=${ACME_EMAIL:-}
+      # Task 3: Grafana behind basic auth. Value format: "user bcrypt-hash".
+      # Default hash below is bcrypt of "admin" — CHANGE IT in .env!
+      # "$$" is the compose escape for a literal "$" inside the hash.
+      - GRAFANA_BASIC_AUTH=${GRAFANA_BASIC_AUTH:-admin $$2b$$10$$qxB3sqg3SOMmN/1U.o3OiO3gl3yTL.84j.5RW3J/0C88fIAH3O0.a}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_started
+      web:
+        condition: service_started
+    restart: unless-stopped
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Task 3 monitoring stack. Started only with --profile monitoring, so the
+  # base stack keeps working on tiny instances. None of these services publish
+  # ports to the host except through Caddy (Grafana) — Prometheus, Alertmanager
+  # and Node Exporter stay inside the compose network.
+  # ---------------------------------------------------------------------------
+
+  prometheus:
+    image: prom/prometheus:v2.53.5
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Task 3 limits: 7 days retention, 2 GB TSDB ceiling.
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  grafana:
+    image: grafana/grafana:11.3.2
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      # CHANGE GRAFANA_ADMIN_PASSWORD in .env for real deployments.
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      # Grafana is served from a sub-path behind Caddy.
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost/grafana/}
+      - GF_SERVER_ENABLE_GZIP=true
+      - GF_LOG_LEVEL=warn
+      # Datasource provisioning interpolates these into datasources.yml.
+      - POSTGRES_USER=${POSTGRES_USER:-investai}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-investai_pg_pass}
+      - POSTGRES_DB=${POSTGRES_DB:-investai}
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      # Dashboards live outside the read-only provisioning mount: docker
+      # cannot create a nested bind mountpoint inside a read-only bind mount.
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: 320m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+
+  observer:
+    build:
+      context: .
+      dockerfile: infra/docker/observer.Dockerfile
+    environment:
+      - OBSERVER_PROM_URL=http://prometheus:9090
+      - OBSERVER_TELEGRAM_BOT_TOKEN=${OBSERVER_TELEGRAM_BOT_TOKEN:-}
+      - OBSERVER_TELEGRAM_CHAT_ID=${OBSERVER_TELEGRAM_CHAT_ID:-}
+      # Spec names (task 3 section 11); fallbacks handled in observer config.
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_REPORT_CHAT_ID=${TELEGRAM_REPORT_CHAT_ID:-}
+      - TELEGRAM_ALLOWED_USER_IDS=${TELEGRAM_ALLOWED_USER_IDS:-}
+      - OBSERVER_INTERVAL_MINUTES=${OBSERVER_INTERVAL_MINUTES:-30}
+      - AI_DAILY_BUDGET_RUB=${AI_DAILY_BUDGET_RUB:-0}
+      - AI_BUDGET_WARNING_PERCENT=${AI_BUDGET_WARNING_PERCENT:-80}
+      - OBSERVER_DAILY_REPORT_TIME=${OBSERVER_DAILY_REPORT_TIME:-09:00}
+      - OBSERVER_WEEKLY_REPORT_DAY=${OBSERVER_WEEKLY_REPORT_DAY:-mon}
+      - OBSERVER_TIMEZONE=${OBSERVER_TIMEZONE:-Europe/Moscow}
+      # Observer agent (task 3 section 5).
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_OBSERVER_MODEL=${AI_OBSERVER_MODEL:-}
+      - OBSERVER_AGENT_MAX_ITERATIONS=${OBSERVER_AGENT_MAX_ITERATIONS:-6}
+      - AI_OBSERVER_MAX_CONCURRENT=${AI_OBSERVER_MAX_CONCURRENT:-1}
+      # Internal Monitoring API client (task 3 section 4).
+      - MONITORING_API_URL=http://api:3000
+      - MONITORING_API_SECRET=${MONITORING_API_SECRET:-}
+      # MonitoringIncident writes (task 3 section 8).
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-investai}:${POSTGRES_PASSWORD:-investai_pg_pass}@db:5432/${POSTGRES_DB:-investai}
+      - OBSERVER_PORT=9101
+      - OBSERVER_WEBHOOK_TOKEN=${OBSERVER_WEBHOOK_TOKEN:-}
+      - OBSERVER_LOG_LEVEL=${OBSERVER_LOG_LEVEL:-info}
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["monitoring"]
+    # The VPS hosting blocks Telegram DC1 (149.154.166.x) but allows DC2;
+    # pin the reachable Bot API host so the observer can send messages.
+    extra_hosts:
+      - "api.telegram.org:149.154.167.220"
+    depends_on:
+      - prometheus
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

@@ -1,0 +1,764 @@
+{
+  "apiBaseUrl": "http://api:3000/api/v1",
+  "generatedAt": "2026-12-19T23:30:08.126Z",
+  "phases": [
+    {
+      "name": "burst",
+      "size": 10,
+      "prompt": "Какова текущая стоимость моего портфеля?",
+      "httpStatuses": [
+        200,
+        200,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429
+      ],
+      "ok": 2,
+      "tooMany": 8,
+      "serverErrors": 0,
+      "p50LatencyMs": 74,
+      "maxLatencyMs": 291,
+      "rows": [
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 200,
+          "requestId": "3920811b-ca5c-4348-a970-e927323fa5c0",
+          "latencyMs": 291,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Общая стоимость портфеля: 43 911,7 ₽ (8 позиций, P/L +85.74%). Данные: live.",
+          "error": null
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 200,
+          "requestId": "df008a7e-8ad3-4a7d-a640-f16a2ee62d92",
+          "latencyMs": 242,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Общая стоимость портфеля: 43 911,7 ₽ (8 позиций, P/L +85.74%). Данные: live.",
+          "error": null
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "d2c410ca-3cb1-4394-bdba-a9cffcb47bc7",
+          "latencyMs": 74,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "5d78d60b-b21c-4b45-8c41-7a94068cab38",
+          "latencyMs": 68,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "a8088833-7f4f-40ba-a6c6-704badd7209a",
+          "latencyMs": 74,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "a17ee8b7-3448-4096-b421-2229dbefa5d0",
+          "latencyMs": 76,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "82b201a9-4ce2-459a-b1e7-00fb8ddee342",
+          "latencyMs": 74,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "95951339-6550-4a2c-9c43-eda4bc50dbc1",
+          "latencyMs": 75,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "3087d175-2305-4274-b97b-8d1024eac92b",
+          "latencyMs": 73,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "fea6c9d7-b58c-4070-bb82-f2c43626e20f",
+          "latencyMs": 74,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        }
+      ]
+    },
+    {
+      "name": "sustained",
+      "size": 20,
+      "httpStatuses": [
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429
+      ],
+      "ok": 0,
+      "tooMany": 20,
+      "serverErrors": 0,
+      "retriedAfterLimit": false,
+      "rows": [
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "1308dba1-b502-481b-ac28-72ab2d19600b",
+          "latencyMs": 8,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "3c821d28-691e-4152-90a7-9145da7bb5f7",
+          "latencyMs": 5,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "0cedf8d0-4ab4-42d5-af27-4a159964453d",
+          "latencyMs": 6,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "73258453-e7dc-4ec8-b7ce-6303997c3432",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "ec5e241e-0339-47e2-93e6-0e5f05273459",
+          "latencyMs": 5,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "05ae8dd7-5008-4ebf-90a6-b9e8bd225637",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "99ee9ead-9a3d-43be-8152-9782f0082105",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "68705e01-3229-472b-b61c-d00ae227f489",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "bbdc3268-cfe3-41a2-b97c-de69fb429c4e",
+          "latencyMs": 6,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "3ee649ca-b4c1-4174-90f5-240d4d3a10bd",
+          "latencyMs": 5,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "71b277a3-9521-4c58-8f0f-e51e8f7a9a3f",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "3df9d6cf-ca98-48f7-bd61-248a7872a867",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "b9692839-86f6-459b-9920-df231dd16b5d",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "f913b363-2aed-404d-a5fc-1d27c051d0fc",
+          "latencyMs": 2,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "b36a81a1-98e8-4774-bf3d-705e14e76d31",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "8f7a07f4-298b-49ee-91d5-47b0f72657bc",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "14ab309b-8115-43ac-bf75-1d68997e46d3",
+          "latencyMs": 5,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "fd83153a-0ae4-49b5-8f36-7a805f005a2a",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "2773b091-a300-4155-9bbf-7a00d6ab1121",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "15297628-75ce-4ca1-87a6-f5a6194a9695",
+          "latencyMs": 6,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        }
+      ]
+    },
+    {
+      "name": "outage",
+      "note": "Requires the API to run with AI_TEST_FAILURE_MODE=provider_unavailable. If this phase shows plain 200 AI answers, the mode was not active.",
+      "httpStatuses": [
+        429,
+        429,
+        429
+      ],
+      "degradedCount": 0,
+      "graceful": true,
+      "rows": [
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "13a71ca2-edab-4a62-9bec-9d49297e8602",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "2cf759e5-69d8-4e9c-9eca-3574d2c478c0",
+          "latencyMs": 3,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Какова текущая стоимость моего портфеля?",
+          "httpStatus": 429,
+          "requestId": "b2ae400e-5b49-4a7f-925c-05f463535c69",
+          "latencyMs": 4,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        }
+      ]
+    },
+    {
+      "name": "queue",
+      "size": 12,
+      "httpStatuses": [
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429
+      ],
+      "ok": 0,
+      "rejected": 12,
+      "serverErrors": 0,
+      "maxLatencyMs": 30,
+      "rows": [
+        {
+          "message": "Расскажи, что такое облигация",
+          "httpStatus": 429,
+          "requestId": "b190ff04-55ea-4b7f-8ac3-59819db450f3",
+          "latencyMs": 30,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое дивидендная доходность и как её считать?",
+          "httpStatus": 429,
+          "requestId": "e2c3ce47-0442-46a4-acaf-0501b902d6d1",
+          "latencyMs": 13,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Объясни, что такое риск-профиль инвестора",
+          "httpStatus": 429,
+          "requestId": "3dc2ff3e-969b-41d0-8453-27fef282f314",
+          "latencyMs": 15,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Как работает поиск по базе знаний в этой системе?",
+          "httpStatus": 429,
+          "requestId": "81d6a92e-9838-407e-bfd2-57ad349e2e0d",
+          "latencyMs": 16,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое диверсификация простыми словами?",
+          "httpStatus": 429,
+          "requestId": "933f59c0-f471-434b-b689-93df0db3fd8a",
+          "latencyMs": 18,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Почему акции падают при повышении ставки?",
+          "httpStatus": 429,
+          "requestId": "1f707c89-aec5-48d5-a8d2-7c6ec5f9565c",
+          "latencyMs": 17,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Объясни, что такое коэффициент Шарпа",
+          "httpStatus": 429,
+          "requestId": "8ca8dc8c-d892-4ea3-b05b-540a75eaa1f9",
+          "latencyMs": 20,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое РЕПО на фондовом рынке?",
+          "httpStatus": 429,
+          "requestId": "9b0822f9-2b92-4b3a-a52d-c6a6e5c56959",
+          "latencyMs": 18,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Расскажи про индекс МосБиржи",
+          "httpStatus": 429,
+          "requestId": "da34010a-3d9b-47d3-9faf-cca6df220a89",
+          "latencyMs": 19,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое физическое лицо на брокерском счёте?",
+          "httpStatus": 429,
+          "requestId": "116d9e01-d85e-4739-8950-aa27c6ba9ad7",
+          "latencyMs": 22,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Как работает налоговый вычет на ИИС?",
+          "httpStatus": 429,
+          "requestId": "628cc499-af26-46ae-9c26-ca7077478d7e",
+          "latencyMs": 21,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Объясни, что такое дюрация облигации",
+          "httpStatus": 429,
+          "requestId": "ee83114e-e735-4e8c-965b-2dcb5faffdb5",
+          "latencyMs": 22,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Слишком много запросов к AI. Попробуйте позже.",
+          "error": "HTTP 429"
+        }
+      ]
+    }
+  ],
+  "gatewaySnapshot": {
+    "reliabilityStats": {
+      "breaker": [
+        {
+          "name": "gpt-4.1-mini",
+          "state": "closed",
+          "consecutiveFailures": 0,
+          "failureThreshold": 4,
+          "openMs": 60000,
+          "stateChanges": 0,
+          "lastTransitionAt": null
+        }
+      ],
+      "timeouts": [],
+      "fallbacks": [],
+      "retries": [],
+      "userLimitRejections": [
+        {
+          "labels": {
+            "scope": "concurrent"
+          },
+          "value": 8
+        },
+        {
+          "labels": {
+            "scope": "minute"
+          },
+          "value": 35
+        }
+      ],
+      "budgetRejections": [],
+      "queue": {
+        "depth": [
+          {
+            "labels": {
+              "queue": "ai-calls"
+            },
+            "value": 0
+          }
+        ],
+        "running": [
+          {
+            "labels": {
+              "queue": "ai-calls"
+            },
+            "value": 1
+          }
+        ]
+      }
+    },
+    "cacheStats": {
+      "caches": [
+        {
+          "name": "analysis",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "agent",
+          "size": 1,
+          "hits": 1,
+          "misses": 17,
+          "evictions": 0,
+          "hitRate": 0.056
+        },
+        {
+          "name": "rag",
+          "size": 2,
+          "hits": 2,
+          "misses": 2,
+          "evictions": 0,
+          "hitRate": 0.5
+        },
+        {
+          "name": "embeddings",
+          "size": 2,
+          "hits": 0,
+          "misses": 2,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "portfolio",
+          "size": 1,
+          "hits": 12,
+          "misses": 4,
+          "evictions": 0,
+          "hitRate": 0.75
+        },
+        {
+          "name": "quote",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        }
+      ],
+      "coalesced": [],
+      "cacheHits": [
+        {
+          "labels": {
+            "kind": "rag"
+          },
+          "value": 2
+        },
+        {
+          "labels": {
+            "kind": "agent"
+          },
+          "value": 1
+        }
+      ],
+      "cacheMisses": [
+        {
+          "labels": {
+            "kind": "agent"
+          },
+          "value": 17
+        },
+        {
+          "labels": {
+            "kind": "rag"
+          },
+          "value": 2
+        },
+        {
+          "labels": {
+            "kind": "embeddings"
+          },
+          "value": 2
+        }
+      ]
+    },
+    "routingStats": {
+      "routing": {
+        "standardModel": "gpt-5.4-mini",
+        "economyModel": "deepseek-v4-flash",
+        "fallbackModel": "gpt-4.1-mini",
+        "economyEnabled": true
+      },
+      "budgetMode": "NORMAL",
+      "routes": [
+        {
+          "labels": {
+            "route": "direct"
+          },
+          "value": 4
+        }
+      ],
+      "timeouts": [],
+      "fallbacks": [],
+      "retries": []
+    },
+    "budgetStatus": {
+      "enabled": true,
+      "day": "2026-12-20",
+      "timezone": "Europe/Moscow",
+      "budgetRub": 100,
+      "spentRub": 7.4766,
+      "reservedRub": 0,
+      "remainingRub": 92.5234,
+      "usedPercent": 7.5,
+      "mode": "NORMAL",
+      "unknownCostCalls": 0
+    }
+  }
+}

@@ -1,0 +1,15 @@
+# Grafana dashboard provisioning (tasks 3-4): overview, ai-economics,
+# agent-tools and ai-optimization dashboards, loaded from infra/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: investai-dashboards
+    orgId: 1
+    folder: InvestAI
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 60
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

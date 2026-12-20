@@ -1,0 +1,709 @@
+{
+  "apiBaseUrl": "http://api:3000/api/v1",
+  "generatedAt": "2026-12-19T23:36:28.220Z",
+  "phases": [
+    {
+      "name": "burst",
+      "size": 10,
+      "prompt": "Сделай краткий прогноз по портфелю на неделю",
+      "httpStatuses": [
+        500,
+        500,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429
+      ],
+      "ok": 0,
+      "tooMany": 8,
+      "serverErrors": 2,
+      "p50LatencyMs": 59,
+      "maxLatencyMs": 130,
+      "rows": [
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "8efd0f40-afb6-4aee-8acc-8b79cca1a458",
+          "latencyMs": 130,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "d424dde5-4bdf-4940-8cce-060eb11d8e56",
+          "latencyMs": 89,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "2e55f45e-d3a8-484b-89a0-5fbd0c2fb190",
+          "latencyMs": 55,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "30c617e9-307c-40e5-9b43-c9cf8ee27787",
+          "latencyMs": 56,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "1f7188da-5738-4029-91c1-6d76ba8a11bd",
+          "latencyMs": 58,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "e40ba8c4-ed61-4c77-a12f-c31d6506a3e4",
+          "latencyMs": 59,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "0876cd81-38c8-476b-92ae-e2b28ecb26ab",
+          "latencyMs": 59,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "69871076-81d5-4c05-886d-b6becb209f56",
+          "latencyMs": 59,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "1a738ba0-8362-4bfb-8d7f-e15be0a4e358",
+          "latencyMs": 60,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 429,
+          "requestId": "e9957ad1-893f-4c55-9f2f-c56f054cd1ad",
+          "latencyMs": 60,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        }
+      ]
+    },
+    {
+      "name": "sustained",
+      "size": 20,
+      "httpStatuses": [
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500,
+        500
+      ],
+      "ok": 0,
+      "tooMany": 0,
+      "serverErrors": 20,
+      "retriedAfterLimit": false,
+      "rows": [
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "2108de94-aa6d-4497-83c6-83978a031331",
+          "latencyMs": 21,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "10294628-faf9-4fc4-9306-4b39d80a4def",
+          "latencyMs": 22,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "d1e24777-117a-4223-9566-668faa8056e3",
+          "latencyMs": 17,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "0d923a42-a172-4d4c-93a9-72a59ccc0edd",
+          "latencyMs": 18,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "23d33cc3-2f65-4b24-ba9f-bb659728c8e7",
+          "latencyMs": 18,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "dfce593a-21f7-451d-bcd8-866d3beb38a3",
+          "latencyMs": 20,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "dee57826-2bb3-4811-b2fd-91d4cb1df2e1",
+          "latencyMs": 26,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "8b3b843b-0dda-4514-a1a9-8063dbfb483c",
+          "latencyMs": 24,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "16563a65-08a5-4710-b0f8-80d59ed0ae75",
+          "latencyMs": 25,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "adac7350-0a22-4128-b6a7-414db812a21d",
+          "latencyMs": 24,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "d0667392-f059-47d7-9573-c5d4118890f6",
+          "latencyMs": 22,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "47e846ea-2a1c-4c31-a734-c07feba8fd4e",
+          "latencyMs": 21,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "a5c5eaa0-65d9-4f17-ab4a-896277d4ef9e",
+          "latencyMs": 23,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "e3e6f1d2-af25-478f-ae20-d146b4911e12",
+          "latencyMs": 20,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "1d8e575c-079b-495c-a2f6-da4788fad283",
+          "latencyMs": 17,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "0086864b-046a-4b2b-a0ec-2097fd230cd7",
+          "latencyMs": 16,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "718263a0-c770-4222-ba87-2c3647540a83",
+          "latencyMs": 23,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "6ec2c103-a594-4000-9fd2-248aa3c0b79d",
+          "latencyMs": 27,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "977533e8-33cf-4eb5-902b-4fceb308462a",
+          "latencyMs": 18,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "b2d679ab-1b7c-41a2-8740-46683f9a3dc6",
+          "latencyMs": 30,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        }
+      ]
+    },
+    {
+      "name": "outage",
+      "note": "Requires the API to run with AI_TEST_FAILURE_MODE=provider_unavailable. If this phase shows plain 200 AI answers, the mode was not active.",
+      "httpStatuses": [
+        500,
+        500,
+        500
+      ],
+      "degradedCount": 0,
+      "graceful": true,
+      "rows": [
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "3813215b-87ef-47b1-8ac8-5a1d485c57c8",
+          "latencyMs": 22,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "a9b24f5c-4f44-441d-80ed-2349de96dbb5",
+          "latencyMs": 17,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Сделай краткий прогноз по портфелю на неделю",
+          "httpStatus": 500,
+          "requestId": "f007f0a6-7414-4501-b24c-7f95ee800cf9",
+          "latencyMs": 26,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        }
+      ]
+    },
+    {
+      "name": "queue",
+      "size": 12,
+      "httpStatuses": [
+        429,
+        500,
+        500,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429
+      ],
+      "ok": 0,
+      "rejected": 10,
+      "serverErrors": 2,
+      "maxLatencyMs": 50,
+      "rows": [
+        {
+          "message": "Расскажи, что такое облигация",
+          "httpStatus": 429,
+          "requestId": "3b27654f-a53f-4ae3-b244-a19d2671df65",
+          "latencyMs": 30,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое дивидендная доходность и как её считать?",
+          "httpStatus": 500,
+          "requestId": "e77a9d6c-257a-453f-9d0a-1ce51140f692",
+          "latencyMs": 50,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Объясни, что такое риск-профиль инвестора",
+          "httpStatus": 500,
+          "requestId": "3d0e5100-6269-41e4-9810-94ed0f4fb924",
+          "latencyMs": 42,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Внутренняя ошибка сервера. Попробуйте позже.",
+          "error": "HTTP 500"
+        },
+        {
+          "message": "Как работает поиск по базе знаний в этой системе?",
+          "httpStatus": 429,
+          "requestId": "260602a0-1eba-4b4a-a18e-71d6335511ef",
+          "latencyMs": 15,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое диверсификация простыми словами?",
+          "httpStatus": 429,
+          "requestId": "e028c2fe-61ed-44a5-9ca3-620b56bfac16",
+          "latencyMs": 16,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Почему акции падают при повышении ставки?",
+          "httpStatus": 429,
+          "requestId": "d44d6b43-d402-4a7b-8167-fa55399be82f",
+          "latencyMs": 17,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Объясни, что такое коэффициент Шарпа",
+          "httpStatus": 429,
+          "requestId": "8d22d052-dea6-42c8-9607-32160f88a5a4",
+          "latencyMs": 16,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое РЕПО на фондовом рынке?",
+          "httpStatus": 429,
+          "requestId": "80e2f3a3-73d6-499f-9e40-b8681d2312bd",
+          "latencyMs": 18,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Расскажи про индекс МосБиржи",
+          "httpStatus": 429,
+          "requestId": "62c84018-7e12-4d35-a9f4-14d84ff4c751",
+          "latencyMs": 25,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Что такое физическое лицо на брокерском счёте?",
+          "httpStatus": 429,
+          "requestId": "5f43f3d9-5569-44e1-be4a-9592c7119be0",
+          "latencyMs": 23,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Как работает налоговый вычет на ИИС?",
+          "httpStatus": 429,
+          "requestId": "053b7f21-f3b7-4ba6-96db-fc69123c91b9",
+          "latencyMs": 24,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        },
+        {
+          "message": "Объясни, что такое дюрация облигации",
+          "httpStatus": 429,
+          "requestId": "f6d476fa-47b4-470b-91ad-08fa0e6b7259",
+          "latencyMs": 29,
+          "code": null,
+          "retryAfterSeconds": null,
+          "degraded": null,
+          "replyPreview": "Достигнут лимит AI-запросов. Повторите через 5 сек. Просмотр портфеля и сохранённых результатов остаётся доступным.",
+          "error": "HTTP 429"
+        }
+      ]
+    }
+  ],
+  "gatewaySnapshot": {
+    "reliabilityStats": {
+      "breaker": [],
+      "timeouts": [],
+      "fallbacks": [],
+      "retries": [],
+      "userLimitRejections": [
+        {
+          "labels": {
+            "scope": "concurrent"
+          },
+          "value": 54
+        }
+      ],
+      "budgetRejections": [],
+      "queue": {
+        "depth": [],
+        "running": []
+      }
+    },
+    "cacheStats": {
+      "caches": [
+        {
+          "name": "analysis",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "agent",
+          "size": 0,
+          "hits": 0,
+          "misses": 31,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "rag",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "embeddings",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "portfolio",
+          "size": 1,
+          "hits": 48,
+          "misses": 2,
+          "evictions": 0,
+          "hitRate": 0.96
+        },
+        {
+          "name": "quote",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        }
+      ],
+      "coalesced": [],
+      "cacheHits": [],
+      "cacheMisses": [
+        {
+          "labels": {
+            "kind": "agent"
+          },
+          "value": 31
+        }
+      ]
+    },
+    "routingStats": {
+      "routing": {
+        "standardModel": "gpt-5.4-mini",
+        "economyModel": "deepseek-v4-flash",
+        "fallbackModel": "gpt-4.1-mini",
+        "economyEnabled": true
+      },
+      "budgetMode": "NORMAL",
+      "routes": [
+        {
+          "labels": {
+            "route": "direct"
+          },
+          "value": 50
+        }
+      ],
+      "timeouts": [],
+      "fallbacks": [],
+      "retries": []
+    },
+    "budgetStatus": {
+      "enabled": true,
+      "day": "2026-12-20",
+      "timezone": "Europe/Moscow",
+      "budgetRub": 100,
+      "spentRub": 7.4766,
+      "reservedRub": 0,
+      "remainingRub": 92.5234,
+      "usedPercent": 7.5,
+      "mode": "NORMAL",
+      "unknownCostCalls": 0
+    }
+  }
+}

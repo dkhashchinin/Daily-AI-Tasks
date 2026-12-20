@@ -1,0 +1,677 @@
+{
+  "summary": {
+    "apiBaseUrl": "http://api:3000/api/v1",
+    "generatedAt": "2026-12-19T23:18:58.530Z",
+    "totalRequests": 20,
+    "totalErrors": 0,
+    "cacheHits": 0,
+    "directRoutes": 2,
+    "fallbacks": 0,
+    "p50LatencyMs": 2558,
+    "p95LatencyMs": 5135,
+    "avgLatencyMs": 2903,
+    "avgCostPerRequestRub": 0.2174,
+    "extrapolatedCostPer100RequestsRub": 21.74,
+    "scenarios": [
+      {
+        "id": "portfolio-overview",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 6567,
+        "p95LatencyMs": 7998,
+        "coldLatencyMs": 7998,
+        "warmLatencyMs": 5135,
+        "avgCostRub": 0.3808
+      },
+      {
+        "id": "portfolio-value",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 32,
+        "p95LatencyMs": 36,
+        "coldLatencyMs": 36,
+        "warmLatencyMs": 28,
+        "avgCostRub": null
+      },
+      {
+        "id": "forecast",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 3305,
+        "p95LatencyMs": 3442,
+        "coldLatencyMs": 3442,
+        "warmLatencyMs": 3167,
+        "avgCostRub": 0.2549
+      },
+      {
+        "id": "diversification",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 2521,
+        "p95LatencyMs": 2558,
+        "coldLatencyMs": 2484,
+        "warmLatencyMs": 2558,
+        "avgCostRub": 0.1592
+      },
+      {
+        "id": "kb-dividend",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 3458,
+        "p95LatencyMs": 3716,
+        "coldLatencyMs": 3716,
+        "warmLatencyMs": 3199,
+        "avgCostRub": 0.2248
+      },
+      {
+        "id": "kb-risk",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 4339,
+        "p95LatencyMs": 4567,
+        "coldLatencyMs": 4111,
+        "warmLatencyMs": 4567,
+        "avgCostRub": 0.2309
+      },
+      {
+        "id": "tool-price-history",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 2356,
+        "p95LatencyMs": 2413,
+        "coldLatencyMs": 2298,
+        "warmLatencyMs": 2413,
+        "avgCostRub": 0.1352
+      },
+      {
+        "id": "portfolio-holdings",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 2292,
+        "p95LatencyMs": 2331,
+        "coldLatencyMs": 2331,
+        "warmLatencyMs": 2252,
+        "avgCostRub": 0.1557
+      },
+      {
+        "id": "kb-rag",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 946,
+        "p95LatencyMs": 1851,
+        "coldLatencyMs": 1851,
+        "warmLatencyMs": 40,
+        "avgCostRub": 0.1138
+      },
+      {
+        "id": "advice-bonds",
+        "runs": 2,
+        "errors": 0,
+        "cacheHits": 0,
+        "degraded": 0,
+        "avgLatencyMs": 3220,
+        "p95LatencyMs": 3765,
+        "coldLatencyMs": 3765,
+        "warmLatencyMs": 2675,
+        "avgCostRub": 0.2496
+      }
+    ]
+  },
+  "rows": [
+    {
+      "id": "portfolio-overview",
+      "prompt": "Покажи мой портфель",
+      "run": 1,
+      "startedAt": "2026-12-19T23:16:20.231Z",
+      "httpStatus": 200,
+      "requestId": "28c135af-a48d-487c-b720-7539464ee580",
+      "latencyMs": 7998,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Ваш портфель на брокерском счёте 3 выглядит следующим образом:\n\n| Тикер       | Название                        | Тип актива   | Кол-во | Ср. цена, ₽ | Текущая ",
+      "error": null,
+      "costRub": 0.3772,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "portfolio-overview",
+      "prompt": "Покажи мой портфель",
+      "run": 2,
+      "startedAt": "2026-12-19T23:16:33.255Z",
+      "httpStatus": 200,
+      "requestId": "2c83a6aa-9380-4ad5-868e-c756132e0f71",
+      "latencyMs": 5135,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Ваш портфель на брокерском счёте 3 состоит из 8 позиций общей стоимостью 43 911,70 рублей. Инвестировано было 23 641,54 рублей, текущая прибыль составляет 20 27",
+      "error": null,
+      "costRub": 0.3844,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "portfolio-value",
+      "prompt": "Какова текущая стоимость моего портфеля?",
+      "run": 1,
+      "startedAt": "2026-12-19T23:16:43.400Z",
+      "httpStatus": 200,
+      "requestId": "2fa0270b-5573-4b9e-8b17-ca2c71269642",
+      "latencyMs": 36,
+      "cached": false,
+      "route": "direct",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Общая стоимость портфеля: 43 911,7 ₽ (8 позиций, P/L +85.74%). Данные: live.",
+      "error": null,
+      "costRub": null,
+      "modelCalls": 0,
+      "status": "success"
+    },
+    {
+      "id": "portfolio-value",
+      "prompt": "Какова текущая стоимость моего портфеля?",
+      "run": 2,
+      "startedAt": "2026-12-19T23:16:48.448Z",
+      "httpStatus": 200,
+      "requestId": "bec4efe0-49e3-40db-88ba-32280334ee30",
+      "latencyMs": 28,
+      "cached": false,
+      "route": "direct",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Общая стоимость портфеля: 43 911,7 ₽ (8 позиций, P/L +85.74%). Данные: live.",
+      "error": null,
+      "costRub": null,
+      "modelCalls": 0,
+      "status": "success"
+    },
+    {
+      "id": "forecast",
+      "prompt": "Сделай краткий прогноз по портфелю на неделю",
+      "run": 1,
+      "startedAt": "2026-12-19T23:16:53.484Z",
+      "httpStatus": 200,
+      "requestId": "1d8999c7-387a-48b6-9eaf-d138bfd5fd35",
+      "latencyMs": 3442,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Ваш портфель на сегодня состоит из 8 позиций с общей стоимостью около 43 911,70 рублей. Основная доля (86,93%) приходится на акции Озон, которые показали значит",
+      "error": null,
+      "costRub": 0.2566,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "forecast",
+      "prompt": "Сделай краткий прогноз по портфелю на неделю",
+      "run": 2,
+      "startedAt": "2026-12-19T23:17:01.937Z",
+      "httpStatus": 200,
+      "requestId": "e7832532-b481-45d1-b8af-edb74c110a1f",
+      "latencyMs": 3167,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Ваш портфель на сегодня состоит из 8 позиций с общей стоимостью около 43 911,70 рублей. Основная доля (86,93%) приходится на акции Озон, которые показывают знач",
+      "error": null,
+      "costRub": 0.2532,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "diversification",
+      "prompt": "Насколько диверсифицирован мой портфель?",
+      "run": 1,
+      "startedAt": "2026-12-19T23:17:10.113Z",
+      "httpStatus": 200,
+      "requestId": "da4a9601-6473-4980-a662-89433ee0ec7d",
+      "latencyMs": 2484,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Ваш портфель распределён по классам активов следующим образом:\n\n- Акции — 89,16% от общей стоимости портфеля\n- Облигации — 5,85%\n- Валюта — 3,16%\n- Фонды — 1,83",
+      "error": null,
+      "costRub": 0.162,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "diversification",
+      "prompt": "Насколько диверсифицирован мой портфель?",
+      "run": 2,
+      "startedAt": "2026-12-19T23:17:17.609Z",
+      "httpStatus": 200,
+      "requestId": "d524010b-0714-43d3-8421-9ee5db0aa462",
+      "latencyMs": 2558,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Ваш портфель распределён по классам активов следующим образом:\n\n- Акции: 89,16% от общей стоимости портфеля\n- Облигации: 5,85%\n- Валюта: 3,16%\n- Фонды: 1,83%\n\nЭ",
+      "error": null,
+      "costRub": 0.1564,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "kb-dividend",
+      "prompt": "Что такое дивидендная доходность и как её считать?",
+      "run": 1,
+      "startedAt": "2026-12-19T23:17:25.177Z",
+      "httpStatus": 200,
+      "requestId": "d2198397-ca09-4540-82b2-e94080efa459",
+      "latencyMs": 3716,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Дивидендная доходность — это показатель, который отражает доход инвестора от дивидендных выплат компании в процентах к текущей цене акции. Она показывает, какую",
+      "error": null,
+      "costRub": 0.2228,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "kb-dividend",
+      "prompt": "Что такое дивидендная доходность и как её считать?",
+      "run": 2,
+      "startedAt": "2026-12-19T23:17:33.904Z",
+      "httpStatus": 200,
+      "requestId": "1b3cb3a3-7f5a-4076-8fc5-203349323355",
+      "latencyMs": 3199,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Дивидендная доходность — это показатель, который отражает отношение годовых дивидендных выплат компании к текущей цене её акции. Этот показатель показывает, как",
+      "error": null,
+      "costRub": 0.2268,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "kb-risk",
+      "prompt": "Объясни, что такое риск-профиль инвестора",
+      "run": 1,
+      "startedAt": "2026-12-19T23:17:42.114Z",
+      "httpStatus": 200,
+      "requestId": "ea067e2f-c57f-45c9-a22c-e9920af04b48",
+      "latencyMs": 4111,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Риск-профиль инвестора — это характеристика, отражающая его отношение к рискам при инвестировании. Он помогает понять, насколько инвестор готов принимать возмож",
+      "error": null,
+      "costRub": 0.221,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "kb-risk",
+      "prompt": "Объясни, что такое риск-профиль инвестора",
+      "run": 2,
+      "startedAt": "2026-12-19T23:17:51.235Z",
+      "httpStatus": 200,
+      "requestId": "54db38bb-d897-4b66-a836-ea90e4665cec",
+      "latencyMs": 4567,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Риск-профиль инвестора — это характеристика, отражающая уровень риска, который инвестор готов принять при вложении средств. Он помогает определить, какие виды р",
+      "error": null,
+      "costRub": 0.2408,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "tool-price-history",
+      "prompt": "Покажи историю цен SBER за последние 30 дней",
+      "run": 1,
+      "startedAt": "2026-12-19T23:18:00.811Z",
+      "httpStatus": 200,
+      "requestId": "67980904-c49a-4fd4-8ac9-8b5b843697d4",
+      "latencyMs": 2298,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "История цен по активу SBER за последние 30 дней недоступна в live-режиме, либо такой актив не найден в портфеле и каталоге. Могу помочь с другими активами или з",
+      "error": null,
+      "costRub": 0.1334,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "tool-price-history",
+      "prompt": "Покажи историю цен SBER за последние 30 дней",
+      "run": 2,
+      "startedAt": "2026-12-19T23:18:08.120Z",
+      "httpStatus": 200,
+      "requestId": "d7420f33-7c7a-4747-9735-b22b8e0850e4",
+      "latencyMs": 2413,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "История цен по активу SBER за последние 30 дней недоступна в live-режиме, либо этот актив не найден ни в портфеле, ни в каталоге. К сожалению, я не могу показат",
+      "error": null,
+      "costRub": 0.137,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "portfolio-holdings",
+      "prompt": "Какие инструменты входят в мой портфель и их доли?",
+      "run": 1,
+      "startedAt": "2026-12-19T23:18:15.544Z",
+      "httpStatus": 200,
+      "requestId": "54e562f2-ebd4-4e1b-89af-335c5b795e4a",
+      "latencyMs": 2331,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "В вашем портфеле входят следующие инструменты с их долями:\n\n- Акции: 89.16% (39 152,06 руб.)\n- Облигации: 5.85% (2 566,81 руб.)\n- Валюта: 3.16% (1 388,19 руб.)\n",
+      "error": null,
+      "costRub": 0.154,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "portfolio-holdings",
+      "prompt": "Какие инструменты входят в мой портфель и их доли?",
+      "run": 2,
+      "startedAt": "2026-12-19T23:18:22.885Z",
+      "httpStatus": 200,
+      "requestId": "0180d572-b1a1-4c24-80db-0510dc283a6d",
+      "latencyMs": 2252,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "В вашем портфеле представлены следующие инструменты и их доли:\n\n- Акции: 89.16% (39 152,06 ₽)\n- Облигации: 5.85% (2 566,81 ₽)\n- Валюта: 3.16% (1 388,19 ₽)\n- Фон",
+      "error": null,
+      "costRub": 0.1574,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "kb-rag",
+      "prompt": "Как работает поиск по базе знаний в этой системе?",
+      "run": 1,
+      "startedAt": "2026-12-19T23:18:30.145Z",
+      "httpStatus": 200,
+      "requestId": "e3ae32f1-8fc5-45cc-946b-938316bd6ff9",
+      "latencyMs": 1851,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Поиск по базе знаний в этой системе работает следующим образом:\n\n1. Пользователь задаёт поисковый запрос по базе знаний, например, по стратегии, глоссарию, риск",
+      "error": null,
+      "costRub": 0.1138,
+      "modelCalls": 1,
+      "status": "success"
+    },
+    {
+      "id": "kb-rag",
+      "prompt": "Как работает поиск по базе знаний в этой системе?",
+      "run": 2,
+      "startedAt": "2026-12-19T23:18:37.006Z",
+      "httpStatus": 200,
+      "requestId": "c618374c-7356-4e62-a483-ff9933777435",
+      "latencyMs": 40,
+      "cached": false,
+      "route": "cache",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "Поиск по базе знаний в этой системе работает следующим образом:\n\n1. Пользователь задаёт поисковый запрос по базе знаний, например, по стратегии, глоссарию, риск",
+      "error": null,
+      "costRub": null,
+      "modelCalls": 0,
+      "status": "success"
+    },
+    {
+      "id": "advice-bonds",
+      "prompt": "Стоит ли увеличить долю облигаций в портфеле?",
+      "run": 1,
+      "startedAt": "2026-12-19T23:18:42.054Z",
+      "httpStatus": 200,
+      "requestId": "1bc285dc-6893-4ee5-b23d-8fe9e8ec8033",
+      "latencyMs": 3765,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "В вашем портфеле доля облигаций составляет примерно 5,85% от общей стоимости (около 3 566,51 рубля из 43 911,70 рубля). Основные позиции облигаций:\n\n- МТС 002P-",
+      "error": null,
+      "costRub": 0.2648,
+      "modelCalls": 2,
+      "status": "success"
+    },
+    {
+      "id": "advice-bonds",
+      "prompt": "Стоит ли увеличить долю облигаций в портфеле?",
+      "run": 2,
+      "startedAt": "2026-12-19T23:18:50.827Z",
+      "httpStatus": 200,
+      "requestId": "20cb8447-6eff-4460-b931-b8156602ad30",
+      "latencyMs": 2675,
+      "cached": false,
+      "route": "standard",
+      "fallbackUsed": false,
+      "degraded": null,
+      "retryAfterSeconds": null,
+      "answerPreview": "В вашем портфеле доля облигаций составляет примерно 5,85% от общей стоимости (около 3 566,81 рубля из 43 911,70 руб.). Основная часть портфеля (около 86,93%) пр",
+      "error": null,
+      "costRub": 0.2344,
+      "modelCalls": 2,
+      "status": "success"
+    }
+  ],
+  "snapshot": {
+    "cacheStats": {
+      "caches": [
+        {
+          "name": "analysis",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "agent",
+          "size": 1,
+          "hits": 1,
+          "misses": 17,
+          "evictions": 0,
+          "hitRate": 0.056
+        },
+        {
+          "name": "rag",
+          "size": 2,
+          "hits": 2,
+          "misses": 2,
+          "evictions": 0,
+          "hitRate": 0.5
+        },
+        {
+          "name": "embeddings",
+          "size": 2,
+          "hits": 0,
+          "misses": 2,
+          "evictions": 0,
+          "hitRate": 0
+        },
+        {
+          "name": "portfolio",
+          "size": 1,
+          "hits": 12,
+          "misses": 2,
+          "evictions": 0,
+          "hitRate": 0.857
+        },
+        {
+          "name": "quote",
+          "size": 0,
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hitRate": 0
+        }
+      ],
+      "coalesced": [],
+      "cacheHits": [
+        {
+          "labels": {
+            "kind": "rag"
+          },
+          "value": 2
+        },
+        {
+          "labels": {
+            "kind": "agent"
+          },
+          "value": 1
+        }
+      ],
+      "cacheMisses": [
+        {
+          "labels": {
+            "kind": "agent"
+          },
+          "value": 17
+        },
+        {
+          "labels": {
+            "kind": "rag"
+          },
+          "value": 2
+        },
+        {
+          "labels": {
+            "kind": "embeddings"
+          },
+          "value": 2
+        }
+      ]
+    },
+    "routingStats": {
+      "routing": {
+        "standardModel": "gpt-5.4-mini",
+        "economyModel": "deepseek-v4-flash",
+        "fallbackModel": "gpt-4.1-mini",
+        "economyEnabled": true
+      },
+      "budgetMode": "unknown",
+      "routes": [
+        {
+          "labels": {
+            "route": "direct"
+          },
+          "value": 2
+        }
+      ],
+      "timeouts": [],
+      "fallbacks": [],
+      "retries": []
+    },
+    "budgetStatus": {
+      "enabled": true,
+      "day": "2026-12-20",
+      "timezone": "Europe/Moscow",
+      "budgetRub": 100,
+      "spentRub": 7.4766,
+      "reservedRub": 0,
+      "remainingRub": 92.5234,
+      "usedPercent": 7.5,
+      "mode": "NORMAL",
+      "unknownCostCalls": 0
+    },
+    "reliabilityStats": {
+      "breaker": [
+        {
+          "name": "gpt-4.1-mini",
+          "state": "closed",
+          "consecutiveFailures": 0,
+          "failureThreshold": 4,
+          "openMs": 60000,
+          "stateChanges": 0,
+          "lastTransitionAt": null
+        }
+      ],
+      "timeouts": [],
+      "fallbacks": [],
+      "retries": [],
+      "userLimitRejections": [],
+      "budgetRejections": [],
+      "queue": {
+        "depth": [
+          {
+            "labels": {
+              "queue": "ai-calls"
+            },
+            "value": 0
+          }
+        ],
+        "running": [
+          {
+            "labels": {
+              "queue": "ai-calls"
+            },
+            "value": 1
+          }
+        ]
+      }
+    }
+  }
+}

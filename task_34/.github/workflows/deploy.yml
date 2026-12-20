@@ -1,0 +1,51 @@
+name: Deploy to VPS
+
+# Push-to-deploy: every push to the main branch is deployed to the
+# production VPS over SSH — no manual steps.
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST     - server address, e.g. 203.0.113.10
+#   VPS_USER     - ssh user with docker permissions, e.g. deploy
+#   VPS_SSH_KEY  - private SSH key allowed to log in as VPS_USER
+# The VPS must have Docker + docker compose plugin installed
+# (see scripts/bootstrap-vps.sh) and the repository cloned at /opt/investai.
+
+on:
+  push:
+    branches: [master]
+    paths: ["task-31/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and start on VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /opt/investai
+            git fetch --all
+            git checkout --force ${{ github.sha }}
+            docker compose build
+            # --profile monitoring starts the task-3 monitoring stack too.
+            docker compose --profile monitoring up -d --remove-orphans
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1/api/v1/health > /dev/null; then
+                echo "Healthcheck OK"
+                exit 0
+              fi
+              echo "Waiting for the API to become healthy ($i/30)..."
+              sleep 5
+            done
+            echo "Healthcheck failed after 150s"
+            docker compose logs --tail 50
+            exit 1
