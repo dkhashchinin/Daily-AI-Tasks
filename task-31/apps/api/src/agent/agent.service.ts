@@ -366,11 +366,15 @@ export class AgentService {
     });
     this.telemetry.observeAgentRequest("success", iterations);
 
-    // Cache only SAFE answers: fresh session, no tools ran, nothing pending.
+    // Cache only SAFE answers: fresh session, nothing pending, and no live
+    // data in play — either no tools at all, or KB-grounded only (the
+    // knowledge base is static, so its answers stay valid within the TTL).
+    const kbGroundedOnly =
+      summaries.length > 0 && summaries.every((t) => t.name === "search_knowledge_base");
     if (
       agentCacheKey !== null &&
       pendingAction === null &&
-      summaries.length === 0 &&
+      (summaries.length === 0 || kbGroundedOnly) &&
       iterations > 0
     ) {
       caches.agent.set(agentCacheKey, { message: finalText, cachedAt: new Date().toISOString() }, this.config.env.AI_CACHE_AGENT_TTL_MS, {

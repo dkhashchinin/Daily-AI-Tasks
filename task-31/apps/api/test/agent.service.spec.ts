@@ -339,6 +339,35 @@ describe("AgentService.chat", () => {
     expect(h.portfolioService.getPortfolioResponse).toHaveBeenCalledTimes(1);
   });
 
+  it("caches a fresh-turn answer grounded only in the knowledge base", async () => {
+    const h = makeHarness();
+    h.completion({
+      toolCalls: [{ id: "c1", name: "search_knowledge_base", argumentsJson: '{"query":"диверсификация"}' }],
+    });
+    h.completion({ content: "Диверсификация — распределение риска между активами." });
+
+    const first = await h.service.chat("Что такое диверсификация?", undefined);
+    expect(first.diagnostics?.route).toBe("standard");
+
+    const second = await h.service.chat("Что такое диверсификация?", undefined);
+    expect(second.diagnostics?.route).toBe("cache");
+    expect(second.diagnostics?.modelCalls).toBe(0);
+    expect(second.message).toContain("Диверсификация");
+  });
+
+  it("never caches answers grounded in live portfolio data", async () => {
+    const h = makeHarness();
+    h.completion({
+      toolCalls: [{ id: "c1", name: "get_portfolio", argumentsJson: "{}" }],
+    });
+    h.completion({ content: "В портфеле одна позиция." });
+    await h.service.chat("Покажи портфель", undefined);
+
+    h.completion({ content: "В портфеле одна позиция." });
+    const second = await h.service.chat("Покажи портфель", undefined);
+    expect(second.diagnostics?.route).toBe("standard");
+  });
+
   it("reports unknown tools honestly and keeps answering", async () => {
     const h = makeHarness();
     h.completion({
