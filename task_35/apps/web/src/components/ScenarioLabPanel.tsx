@@ -282,7 +282,7 @@ export function ScenarioLabPanel() {
       .catch(() => undefined);
   }, []);
 
-  const applyParameters = (next: ScenarioParameters) => {
+  const applyParameters = (next: ScenarioParameters | null) => {
     setParameters(next);
     setSimulation(null);
     setExplanation(null);
@@ -504,13 +504,11 @@ export function ScenarioLabPanel() {
                     prev ? { ...prev, shocks: prev.shocks.map((s, j) => (j === i ? next : s)) } : prev,
                   )
                 }
-                onRemove={() =>
-                  setParameters((prev) => {
-                    if (!prev) return prev;
-                    const shocks = prev.shocks.filter((_, j) => j !== i);
-                    return shocks.length > 0 ? { ...prev, shocks } : prev;
-                  })
-                }
+                onRemove={() => {
+                  if (!parameters) return;
+                  const shocks = parameters.shocks.filter((_, j) => j !== i);
+                  applyParameters(shocks.length > 0 ? { ...parameters, shocks } : null);
+                }}
               />
             ))}
             <div className="flex items-center gap-3">
