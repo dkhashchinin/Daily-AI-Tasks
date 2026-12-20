@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pull-to-deploy on the VPS: fetches the shared tasks repo and, when task-31
+# Pull-to-deploy on the VPS: fetches the shared tasks repo and, when task_35
 # changed since the last SUCCESSFUL deploy, rebuilds and restarts the InvestAI
 # stack. Runs from a systemd timer (scripts/install-vps-deploy-timer.sh), so a
 # plain `git push` deploys without any manual steps. The repo is public, so no
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/opt/daily-ai-tasks}"
-APP_DIR="$REPO_DIR/task-31"
+APP_DIR="$REPO_DIR/task_35"
 BRANCH=master
 DEPLOYED_SHA_FILE=/var/lib/investai-deploy.sha
 
@@ -79,8 +79,8 @@ if [ "$new_sha" = "$deployed_sha" ]; then
   exit 0
 fi
 
-if ! git diff --name-only "$deployed_sha" "$new_sha" | grep -q '^task-31/'; then
-  echo "task-31 unchanged; fast-forwarding repo only to $(git rev-parse --short "$new_sha")"
+if ! git diff --name-only "$deployed_sha" "$new_sha" | grep -q '^task_35/'; then
+  echo "task_35 unchanged; fast-forwarding repo only to $(git rev-parse --short "$new_sha")"
   git checkout -q -B "$BRANCH" "$new_sha"
   exit 0
 fi
@@ -88,11 +88,11 @@ fi
 # Rebuilding images takes far more RAM than this VPS has; do it only when the
 # api/web/package sources actually changed. Mobile/docs/scripts changes just
 # need a container restart.
-deploy_files="$(git diff --name-only "$deployed_sha" "$new_sha" | grep '^task-31/' || true)"
-api_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/api/|packages/|docker-compose\.yml|infra/docker/api\.Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|infra/certs/)' || true)"
-web_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/web/|packages/|docker-compose\.yml|infra/docker/web\.Dockerfile|infra/docker/web\.nginx\.conf|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json)' || true)"
-observer_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(apps/observer/|infra/docker/observer\.Dockerfile)' || true)"
-caddy_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task-31/(infra/caddy/)' || true)"
+deploy_files="$(git diff --name-only "$deployed_sha" "$new_sha" | grep '^task_35/' || true)"
+api_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task_35/(apps/api/|packages/|docker-compose\.yml|infra/docker/api\.Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|infra/certs/)' || true)"
+web_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task_35/(apps/web/|packages/|docker-compose\.yml|infra/docker/web\.Dockerfile|infra/docker/web\.nginx\.conf|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json)' || true)"
+observer_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task_35/(apps/observer/|infra/docker/observer\.Dockerfile)' || true)"
+caddy_changed="$(printf '%s\n' "$deploy_files" | grep -E '^task_35/(infra/caddy/)' || true)"
 
 echo "deploying $(git rev-parse --short "$new_sha") (deployed was $(git rev-parse --short "$deployed_sha"))..."
 git checkout -q -B "$BRANCH" "$new_sha"

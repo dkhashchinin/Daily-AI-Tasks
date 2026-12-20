@@ -14,7 +14,7 @@ TIMER=/etc/systemd/system/investai-deploy.timer
 
 cat > "$UNIT" <<EOF
 [Unit]
-Description=InvestAI pull-to-deploy from GitHub (task-31)
+Description=InvestAI pull-to-deploy from GitHub (task_35)
 
 [Service]
 Type=oneshot
